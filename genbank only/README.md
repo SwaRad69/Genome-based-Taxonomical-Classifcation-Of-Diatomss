@@ -358,35 +358,3 @@ seaborn (optional, for visualization)
 
 Python version: **3.13.14**
 
-## Repository Structure
-
-```
-genbank model/
-├── models.ipynb                        # Main experiment notebook (all 4 models)
-├── train_split.py                      # Stratified train/val/test split script
-├── train.csv                           # Training set (1,034 sequences)
-├── val.csv                             # Validation set (222 sequences)
-├── test.csv                            # Test set (222 sequences)
-├── diatom_rbcl_min10.csv              # Source dataset (≥10 seq/species, 1,478 rows)
-├── naive_bayes_confusion_matrix.csv   # NB confusion matrix (64×64)
-├── naive_bayes_predictions.csv        # NB test predictions with correctness flag
-├── svm_confusion_matrix.csv           # SVM confusion matrix
-├── svm_predictions.csv                # SVM test predictions
-├── random_forest_confusion_matrix.csv # RF confusion matrix
-├── random_forest_predictions.csv      # RF test predictions
-├── xgboost_confusion_matrix.csv       # XGBoost confusion matrix
-├── xgboost_predictions.csv            # XGBoost test predictions
-└── model_comparison.csv               # Summary table of all 4 models
-
-data extraction/                        # Parent directory
-├── data_download.py                    # GenBank bulk download via Entrez API
-├── data_extractor.py                   # Parse GenBank files to CSV
-├── data_clean.py                       # Quality filtering & deduplication
-├── data_divider.py                     # Min-sequence-per-species filtering
-├── eda.py                              # Exploratory data analysis
-├── diatom_rbcl_dataset.csv            # Raw extracted dataset
-├── diatom_rbcl_dataset_clean.csv      # Cleaned dataset
-├── diatom_rbcl_min5.csv               # ≥5 sequences/species subset
-├── diatom_rbcl_min10.csv              # ≥10 sequences/species subset
-└── diatom_rbcl_min20.csv              # ≥20 sequences/species subset
-```
