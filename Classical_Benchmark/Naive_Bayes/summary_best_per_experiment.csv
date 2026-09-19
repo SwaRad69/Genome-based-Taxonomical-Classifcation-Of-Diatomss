@@ -1,7 +1,0 @@
-Experiment,Dataset,Sampling,Best Model,Best Param,Accuracy,Precision (Macro),Recall (Macro),F1 (Macro),Balanced Accuracy,MCC,ROC AUC
-1,merged_min5.csv,original,MultinomialNB,alpha=0.01,0.8693,0.8154,0.8194,0.8046,0.8194,0.8677,0.9954
-2,merged_min5.csv,smote,MultinomialNB,alpha=0.1,0.8568,0.8174,0.8458,0.8135,0.8458,0.8552,0.9942
-3,merged_min5.csv,kde,MultinomialNB,alpha=0.1,0.8619,0.8317,0.8586,0.8271,0.8586,0.8605,0.9949
-4,merged_min10.csv,original,GaussianNB,var_smoothing=0.001,0.9037,0.9131,0.8836,0.8801,0.8836,0.9015,0.9847
-5,merged_min10.csv,smote,GaussianNB,var_smoothing=0.001,0.9009,0.9133,0.87,0.8727,0.87,0.8985,0.9805
-6,merged_min10.csv,kde,GaussianNB,var_smoothing=0.001,0.9037,0.9142,0.8929,0.8849,0.8929,0.9015,0.9889
