@@ -1,189 +1,116 @@
-# DNA Barcode-Based Diatom Species Classification
+# genbank_bold_french
 
-[![Research Repo](https://img.shields.io/badge/Repository-Research%20Project-blue)](https://github.com/)
-[![DNA Barcoding](https://img.shields.io/badge/DNA-Barcoding-darkgreen)](https://www.ncbi.nlm.nih.gov/)
-[![Machine Learning](https://img.shields.io/badge/ML-Classical%20%2B%20Deep%20Learning-orange)](https://scikit-learn.org/)
+## Purpose
 
-> Public research repository for DNA barcode-based diatom species classification using curated rbcL sequences, classical machine learning baselines, and future DNABERT fine-tuning.
+The `genbank_bold_french` folder manages the cleaning and taxonomic standardization of the French **Diat.barcode** database (`french.xlsx`), executes the **three-way integration** with the previously merged GenBank + BOLD dataset into a single master reference dataset (`merged_with_french.csv`), and generates the final abundance-thresholded datasets (`merged_min5.csv`, `merged_min10.csv`, `merged_min20.csv`) used across all downstream machine learning benchmarks.
 
-## Project Overview
+## Folder Contents
 
-DNA barcoding is a molecular identification approach that uses a short, standardized DNA region to distinguish biological taxa. In this project, the focus is on the chloroplast **rbcL** marker, which is widely used in algal and diatom systematics because it is sufficiently conserved for broad amplification while still retaining useful taxonomic signal for species-level discrimination.
-
-Diatoms are ecologically important microalgae that contribute substantially to aquatic primary production, biogeochemical cycling, and environmental monitoring. Accurate diatom classification supports biodiversity studies, water-quality assessment, and the development of scalable computational taxonomy tools.
-
-The objective of this project is to build a reproducible pipeline for cleaning and integrating rbcL barcode data from multiple public sources, then evaluate species classification performance with classical machine learning baselines and prepare the project for transformer-based deep learning with DNABERT.
-
-## Features
-
-- Dataset collection from multiple publicly available DNA barcode sources
-- Sequence and taxonomic cleaning to standardize records
-- Dataset merging across databases with duplicate removal
-- Filtering by sequence quality, length, and ambiguity content
-- Generation of minimum 5, minimum 10, and minimum 20 sequence-per-species datasets
-- Classical machine learning baselines for species classification
-- Deep learning extension planned with DNABERT fine-tuning
-
-## Repository Structure
-
-The repository is currently organized as a flat, script-based workspace rather than a nested folder hierarchy. The structure below includes only the scripts, notebook, and documentation files that are present in the project.
-
-```text
-project/
-├── check.py
-├── data_splitter.py
-├── french_cleaner.py
-├── french_species_list.py
-├── merge_data.py
-├── model.ipynb
-├── non_standard_yeet.py
-├── species_cleaner.py
-├── species_count.py
-└── README.md
-```
-
-| File | Purpose |
-| --- | --- |
-| `check.py` | Reports record counts, unique accessions, unique sequences, and duplicate summaries for the merged dataset. |
-| `data_splitter.py` | Creates the minimum 5, minimum 10, and minimum 20 sequence-per-species subsets used for downstream experiments. |
-| `french_cleaner.py` | Cleans the French barcode dataset by keeping rbcL records, removing missing or uncertain taxonomy, filtering sequence quality, and standardizing columns. |
-| `french_species_list.py` | Extracts the unique species list from the cleaned French dataset. |
-| `merge_data.py` | Merges the cleaned datasets, removes duplicate accessions and duplicate sequences, and saves the combined reference set. |
-| `model.ipynb` | Interactive notebook for exploratory modeling, baseline experiments, and result visualization. |
-| `non_standard_yeet.py` | Removes confirmed non-diatom taxa and species names that do not meet standard taxonomic conventions. |
-| `species_cleaner.py` | Removes taxa known to be non-diatoms from the cleaned barcode dataset. |
-| `species_count.py` | Computes species-level sequence counts for the merged dataset. |
-
-## Dataset Preparation
-
-The preprocessing pipeline is designed to produce a curated rbcL barcode dataset suitable for supervised species classification.
-
-1. Collection from multiple databases: records are gathered from public DNA barcode resources and harmonized into a common tabular format.
-2. Sequence cleaning: sequences are standardized to uppercase, whitespace is removed, and invalid characters are filtered out.
-3. Taxonomic cleaning: records with uncertain or non-standard species labels are removed to reduce label noise.
-4. Length filtering: sequences shorter than the minimum accepted barcode length are excluded.
-5. Ambiguous nucleotide filtering: sequences with excessive ambiguous bases are removed to improve training quality.
-6. Removal of duplicate accessions: repeated entries with the same accession identifier are eliminated.
-7. Removal of duplicate sequences: identical barcode sequences are deduplicated so the model does not overcount repeated observations.
-8. Merging multiple databases: cleaned sources are combined into a unified dataset for downstream modeling.
-9. Thresholded dataset generation: minimum 5, minimum 10, and minimum 20 sequence-per-species subsets are produced to support experiments under different class-frequency constraints.
-
-> **Note:** These preprocessing steps are intended to improve label reliability, reduce redundancy, and create more realistic benchmarking conditions for barcode-based species classification.
-
-## Machine Learning Models
-
-The project includes classical machine learning baselines to establish strong, interpretable reference points before deep learning experiments.
-
-| Model | Why it is included |
-| --- | --- |
-| Multinomial Naive Bayes | A lightweight baseline that works well for sparse k-mer or token-count representations and provides a fast first benchmark. |
-| Linear SVM | A strong linear classifier that often performs well on high-dimensional sequence features. |
-| Random Forest | A non-linear ensemble method that can capture interactions between sequence-derived features while remaining relatively robust. |
-| XGBoost | A gradient-boosted tree model that offers competitive performance on structured features and serves as a strong tabular baseline. |
-
-## Deep Learning
-
-DNABERT will be fine-tuned for diatom species classification and compared directly against the classical machine learning baselines. This will make it possible to assess whether transformer-based sequence representations improve classification performance for rbcL barcode data under the same dataset splits and evaluation protocol.
-
-## Evaluation Metrics
-
-The following metrics are used to assess model performance:
-
-| Metric | Why it matters |
-| --- | --- |
-| Accuracy | Measures the overall fraction of correctly classified sequences and provides a simple global summary. |
-| Precision | Indicates how many predicted samples for a species are actually correct, which is important when false positives are costly. |
-| Recall | Measures how many true samples for a species are recovered, which is important for rare or underrepresented taxa. |
-| F1-score | Balances precision and recall and is especially useful for multi-class problems with class imbalance. |
-
-These metrics are important because barcode classification datasets are often imbalanced across species, so a single score can hide weaknesses on minority classes.
+| File | Purpose | Input | Output |
+|---|---|---|---|
+| [`french.xlsx`](file:///c:/Users/SwaRa/OneDrive/Desktop/diatoms/Genome-based-Taxonomical-Classifcation-Of-Diatomss/data_extraction/genbank_bold_french/french.xlsx) | Primary raw external data file containing the Diat.barcode database export | External download (INRAE Diat.barcode) | N/A (Source data) |
+| [`french_cleaner.py`](file:///c:/Users/SwaRa/OneDrive/Desktop/diatoms/Genome-based-Taxonomical-Classifcation-Of-Diatomss/data_extraction/genbank_bold_french/french_cleaner.py) | Parses raw Excel data, filters for *rbcL*, applies basic QC, and standardizes column schema | `french.xlsx` | `french_rbcl_clean.csv` |
+| [`species_cleaner.py`](file:///c:/Users/SwaRa/OneDrive/Desktop/diatoms/Genome-based-Taxonomical-Classifcation-Of-Diatomss/data_extraction/genbank_bold_french/species_cleaner.py) | Filters out 15 confirmed non-diatom contaminant genera from the cleaned French data | `french_rbcl_clean.csv` | `french_rbcl_clean_diatoms.csv`, `removed_non_diatoms.csv` |
+| [`non_standard_yeet.py`](file:///c:/Users/SwaRa/OneDrive/Desktop/diatoms/Genome-based-Taxonomical-Classifcation-Of-Diatomss/data_extraction/genbank_bold_french/non_standard_yeet.py) | Removes specific non-diatom species and non-standard taxonomic names (`cf.`, `aff.`, `group`, `lineage`) | `french_rbcl_clean_diatoms.csv` | `french_rbcl_standard.csv`, `removed_nonstandard.csv`, `removed_non_diatoms.csv` |
+| [`merge_data.py`](file:///c:/Users/SwaRa/OneDrive/Desktop/diatoms/Genome-based-Taxonomical-Classifcation-Of-Diatomss/data_extraction/genbank_bold_french/merge_data.py) | Merges the 2-way GenBank+BOLD dataset with the standardized French dataset into a single deduplicated master dataset | `merged_rbcl_clean.csv`, `french_rbcl_standard.csv` | `merged_with_french.csv` |
+| [`data_splitter.py`](file:///c:/Users/SwaRa/OneDrive/Desktop/diatoms/Genome-based-Taxonomical-Classifcation-Of-Diatomss/data_extraction/genbank_bold_french/data_splitter.py) | Partitions the master dataset by species abundance thresholds into `min5`, `min10`, and `min20` subsets | `merged_with_french.csv` | `merged_min5.csv`, `merged_min10.csv`, `merged_min20.csv` |
+| [`species_count.py`](file:///c:/Users/SwaRa/OneDrive/Desktop/diatoms/Genome-based-Taxonomical-Classifcation-Of-Diatomss/data_extraction/genbank_bold_french/species_count.py) | Reporting utility computing sequence counts per species for the master merged dataset | `merged_with_french.csv` | `species_counts.csv` |
+| [`experiment_results.csv`](file:///c:/Users/SwaRa/OneDrive/Desktop/diatoms/Genome-based-Taxonomical-Classifcation-Of-Diatomss/data_extraction/genbank_bold_french/experiment_results.csv) | Empirical benchmark results table recording performance across 12 experiments on the thresholded datasets | Benchmark evaluation runs | N/A (Result artifact) |
 
 ## Workflow
 
+The processing and integration workflow executes in sequential phases:
+
 ```mermaid
 flowchart TD
-    A[Collect rbcL barcode records] --> B[Clean sequences and taxonomy]
-    B --> C[Merge curated databases]
-    C --> D[Remove duplicates and low-quality records]
-    D --> E[Generate min 5 / min 10 / min 20 datasets]
-    E --> F[Train classical ML baselines]
-    E --> G[Fine-tune DNABERT]
-    F --> H[Evaluate with accuracy, precision, recall, F1]
-    G --> H
-    H --> I[Compare results and prepare publication figures]
+    A[french.xlsx] -->|french_cleaner.py| B[french_rbcl_clean.csv]
+    B -->|species_cleaner.py| C[french_rbcl_clean_diatoms.csv]
+    C -->|non_standard_yeet.py| D[french_rbcl_standard.csv]
+    E[merged_rbcl_clean.csv] & D -->|merge_data.py| F[merged_with_french.csv]
+    F -->|data_splitter.py| G1[merged_min5.csv]
+    F -->|data_splitter.py| G2[merged_min10.csv]
+    F -->|data_splitter.py| G3[merged_min20.csv]
+    F -->|species_count.py| H[species_counts.csv]
+    G1 & G2 & G3 -.-> I[Classical_Benchmark]
 ```
 
-## Results
+1. **Initial Cleaning (`french_cleaner.py`):** Loads `french.xlsx`, filters for marker `rbcL`, standardizes sequences, applies length ($\ge 400$ bp) and ambiguity ($N \le 5\%$) criteria, and aligns schema.
+2. **Genus Curation (`species_cleaner.py`):** Excludes 15 contaminant plant and algal genera that are not diatoms.
+3. **Taxonomic Standardization (`non_standard_yeet.py`):** Removes confirmed non-diatom species and non-standard nomenclature patterns (`cf.`, `aff.`, `group`, `lineage`, `complex`, `/`).
+4. **Three-Way Merge (`merge_data.py`):** Combines `merged_rbcl_clean.csv` (GenBank + BOLD) with `french_rbcl_standard.csv`, deduplicates accessions and sequences, and exports `merged_with_french.csv`.
+5. **Threshold Partitioning (`data_splitter.py`):** Subsets `merged_with_french.csv` into `min5`, `min10`, and `min20` sequence-per-species datasets for modeling.
+6. **Reporting (`species_count.py`):** Generates an abundance frequency summary of the master dataset.
 
-This section is reserved for experimental results and publication-ready figures.
+## Data Processing
 
-### Placeholder Items
+- **French Database Cleaning (`french_cleaner.py`):**
+  - Renames `Sequence ID` $\rightarrow$ `Accession`, `Amplified region` $\rightarrow$ `Marker`.
+  - Filters strictly for `Marker.str.lower() == "rbcl"`.
+  - Removes rows with missing or blank `Species` or `Sequence`.
+  - Filters uncertain taxonomy with regex:
+    ```python
+    bad_patterns = [r"\bsp\.", r"\bcf\.", r"\baff\.", r"\bcomplex\b", r"uncultured", r"environmental", r"unknown"]
+    ```
+  - Standardizes sequences: uppercase, whitespace stripped.
+  - Length filter: length $\ge 400$ bp.
+  - Base validation: `VALID = set("ACGTNRYKMSWBDHV")`.
+  - Ambiguity filter: $N_{\text{fraction}} \le 0.05$.
+  - Adds standard taxonomy columns (`Kingdom`, `Phylum`, `Class`, `Order`, `Family` = `pd.NA`) and sets `Source = "FrenchDB"`.
 
-- Final model comparison table
-- Confusion matrix figures
-- Per-class performance summaries
-- Ablation studies by dataset threshold
-- DNABERT comparison results
+- **Contaminant Removal (`species_cleaner.py` & `non_standard_yeet.py`):**
+  - The Diat.barcode database contains barcode records of outgroup non-diatom organisms.
+  - `species_cleaner.py` filters out 15 non-diatom genera: *Azolla*, *Bangia*, *Bolidomonas*, *Chara*, *Mougeotia*, *Pinus*, *Pseudictyota*, *Quercus*, *Ralfsiella*, *Solanum*, *Spirogyra*, *Trigonium*, *Ulothrix*, *Zea*, *Zygnema*.
+  - `non_standard_yeet.py` explicitly drops 14 specific non-diatom species (*Azolla rubra*, *Bangia atropurpurea*, *Chilomonas paramecium*, *Danthonia intermedia*, *Dinobryon sociale*, *Mougeotia transeaui*, *Pinus pinea*, *Quercus monimotricha*, *Quercus robur*, *Solanum lycopersicum*, *Spirogyra gracilis*, *Ulothrix zonata*, *Zea mays*, *Zygnema aplanosporum*) and purges non-standard designations (`\bsp\b`, `\bgroup\b`, `\blineage\b`, `complex`, `/`, `\bcf\b`, `\baff\b`).
 
-> **Placeholder:** Insert the final benchmark table and plots here after model training is complete.
+- **Master Dataset Merge (`merge_data.py`):**
+  - Concatenates `merged_rbcl_clean.csv` (GenBank + BOLD) and `french_rbcl_standard.csv` (French).
+  - Deduplicates accessions (`drop_duplicates(subset="Accession")`).
+  - Deduplicates exact DNA sequences (`drop_duplicates(subset="Sequence")`).
+  - Checks for conflicting taxonomic labels across identical sequences.
+  - Sorts by `Species` and `Accession`, saving `merged_with_french.csv`.
 
-## Future Work
+- **Abundance Filtering (`data_splitter.py`):**
+  - Computes sequence frequency per species using `value_counts()`.
+  - Extracts subsets meeting minimum sequence thresholds:
+    - `merged_min5.csv`: species with $\ge 5$ sequences (279 species, 3,665 sequences).
+    - `merged_min10.csv`: species with $\ge 10$ sequences (97 species, 2,482 sequences).
+    - `merged_min20.csv`: species with $\ge 20$ sequences (28 species, 1,562 sequences).
 
-- DNABERT fine-tuning
-- Hierarchical taxonomic classification
-- Additional barcode markers
-- Multi-marker fusion
-- More diatom species
-- Explainable AI
-- Dataset expansion
+## Dependencies
 
-## Installation
+- **Python Libraries:** `pandas`, `openpyxl` (required for reading `french.xlsx`).
+- **Dependencies on Other Folders:** Requires `merged_rbcl_clean.csv` generated by `data_extraction/GenBank_and_BOLD/merge_datasets.py`.
+- **Static Assets:** Requires `french.xlsx` located in this folder.
 
-1. Clone the repository.
-2. Create and activate a Python virtual environment.
-3. Install the project dependencies.
+## Outputs
 
-Example setup:
+- `french_rbcl_clean.csv`: Cleaned French database export.
+- `french_rbcl_clean_diatoms.csv`: French dataset with non-diatom genera removed.
+- `removed_non_diatoms.csv`: Log of removed non-diatom records.
+- `removed_nonstandard.csv`: Log of removed non-standard taxonomy records.
+- `french_rbcl_standard.csv`: Standardized, curated French barcode dataset.
+- `merged_with_french.csv`: Master 3-database merged dataset (GenBank + BOLD + French Diat.barcode).
+- `merged_min5.csv`: Benchmark dataset with $\ge 5$ sequences per species (279 species).
+- `merged_min10.csv`: Benchmark dataset with $\ge 10$ sequences per species (97 species).
+- `merged_min20.csv`: Benchmark dataset with $\ge 20$ sequences per species (28 species).
+- `species_counts.csv`: Frequency table of species in `merged_with_french.csv`.
+- `experiment_results.csv`: Empirical evaluation metrics across 12 classical ML baseline experiments.
 
-```bash
-git clone <repository-url>
-cd <repository-folder>
-python -m venv .venv
-.venv\Scripts\activate
-pip install pandas numpy scikit-learn xgboost matplotlib seaborn jupyter openpyxl
-```
+## Reproducibility Notes
 
-For DNABERT experimentation, you will also need the deep learning stack used for transformer fine-tuning, such as `torch` and `transformers`.
+- **Working Directory:** Run all scripts with the working directory set to `data_extraction/genbank_bold_french/`.
+- **Execution Pipeline:**
+  ```bash
+  python french_cleaner.py
+  python species_cleaner.py
+  python non_standard_yeet.py
+  python merge_data.py
+  python data_splitter.py
+  python species_count.py
+  ```
 
-## Usage
+## Relationship to the Overall Pipeline
 
-1. Prepare and clean the barcode datasets using the preprocessing scripts.
-2. Merge the cleaned sources into a unified rbcL reference dataset.
-3. Remove duplicate accessions and duplicate sequences.
-4. Generate the minimum 5, minimum 10, and minimum 20 sequence-per-species subsets.
-5. Train and compare the classical machine learning baselines.
-6. Fine-tune DNABERT on the same classification task.
-7. Evaluate models using accuracy, precision, recall, and F1-score.
-8. Summarize the findings in tables and figures for publication.
-
-## License
-
-> **Placeholder:** Add the project license here before public release.
-
-## Citation
-
-If you use this repository in research, please cite the project once the final manuscript or preprint is available.
-
-```bibtex
-@misc{diatom_barcode_classification,
-  title        = {DNA Barcode-Based Diatom Species Classification},
-  author       = {Your Name Here},
-  year         = {2026},
-  howpublished = {GitHub repository},
-  note         = {Placeholder citation to be updated with the final publication details}
-}
-```
-
-## Acknowledgements
-
-This project makes use of publicly available DNA barcode databases and open-source machine learning libraries. Their contributions make it possible to build reproducible, data-driven workflows for diatom species classification.
+`genbank_bold_french` is the **final data integration stage** of the project:
+- Its outputs `merged_min5.csv` and `merged_min10.csv` are the production datasets loaded directly by `Classical_Benchmark/Naive_Bayes/nb_benchmark.ipynb` and `Classical_Benchmark/XGBoost/XGBoost_Benchmark_Results.ipynb`.
+- These datasets form the foundation for all upcoming statistical significance testing (McNemar's, Cochran's Q) and transformer-based DNABERT fine-tuning as outlined in the root `README.md`.
