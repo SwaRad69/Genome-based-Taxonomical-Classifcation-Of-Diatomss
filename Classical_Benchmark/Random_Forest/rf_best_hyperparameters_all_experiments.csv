@@ -1,0 +1,7 @@
+Version,Threshold,Sampling,Best_n_estimators,Best_max_depth,Best_min_samples_split,Best_max_features,Best_F1_macro,Tuning_Runtime_seconds
+Threshold5_Original,5,Original,200,,2,log2,0.8149710468917919,827.9935586452484
+Threshold5_SMOTE,5,SMOTE,200,,2,log2,0.8384846406253349,5404.434979200363
+Threshold5_KDE,5,KDE,200,30.0,5,sqrt,0.8567482358450824,3006.306659221649
+Threshold10_Original,10,Original,200,30.0,5,log2,0.9103944708831365,151.49415755271912
+Threshold10_SMOTE,10,SMOTE,200,30.0,5,log2,0.9270880570664811,458.3690674304962
+Threshold10_KDE,10,KDE,200,,2,sqrt,0.932314907198857,447.79166865348816
