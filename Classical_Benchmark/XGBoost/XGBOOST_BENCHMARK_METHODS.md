@@ -1,10 +1,81 @@
 # XGBoost Classical Benchmark — Methods and Results
 
-> **Document Classification:** Comprehensive Research-Context & Methodological Specification  
-> **Source Artifact:** `classical_benchmark/XGBoost/XGBoost_Benchmark_Results.ipynb`  
-> **Integrity Verification:** Directly verified against raw notebook code, markdown descriptions, execution streams, and cell outputs (Cells 1–60). No code or execution states in the notebook were modified.
+Section 17 of the [XGBoost benchmark notebook](XGBoost_Benchmark_Results.ipynb) contains the current 80/20 benchmark. Notebook sections 1–16 preserve the original tuning, full-dataset cross-validation, and archival evaluation.
+
+## Current 80/20 evaluation
+
+The benchmark compares six XGBoost configurations across Threshold 5 and Threshold 10 using Original, SMOTE, and KDE sampling. It uses the same `ATGC`-ordered 256-dimensional tetranucleotide frequencies and global species encoding as the [Random Forest benchmark](../Random_Forest/random_forest_benchmark.ipynb). Only windows containing four canonical bases contribute to the frequencies. The notebook checks the input dimensions and SHA-256 fingerprints of the ordered `(Species, Sequence)` records before splitting.
+
+### Splits and training
+
+| Dataset | Sequences | Species | Train | Test | Smallest training class | CV folds |
+|---|---:|---:|---:|---:|---:|---:|
+| `merged_min5.csv` | 3,665 | 279 | 2,932 | 733 | 4 | 4 |
+| `merged_min10.csv` | 2,482 | 97 | 1,985 | 497 | 8 | 5 |
+
+The notebook creates one `train_test_split(test_size=0.20, stratify=y, random_state=42)` per dataset and reuses it for all three sampling methods. The training partition supplies a shared `StratifiedKFold(shuffle=True, random_state=42)` assignment across the three methods at each threshold. The four Min5 folds follow from its smallest training class of four sequences. Min10 supports five folds.
+
+- **Original** uses the natural training distribution.
+- **SMOTE** raises eligible classes with 2–29 training rows to 30, with `k_neighbors = min(5, smallest_eligible_class_count - 1)` and seed 42. Singletons are logged and retain their original count.
+- **KDE** raises eligible classes with 3–29 training rows to 30. It fits per-class PCA using at most 50 components and excludes numerically null directions. Gaussian KDE uses Silverman's bandwidth and sampling seed 42. Synthetic vectors are mapped back to feature space, clipped to nonnegative frequencies, and normalized row by row. Insufficient samples and numerical failures are logged, and the affected classes retain their original counts.
+
+Resampling is performed separately for each CV fitting partition and for the complete 80% training partition in the final fit. Validation and test observations keep their original features and class distributions. Each fit uses a fresh classifier and the nine full-precision historical parameters for that experiment. The winners were cross-checked against the notebook logs, rank-one tuning CSV rows, full-precision aggregate CSV, and saved JSON files. Every fit uses the selected `n_estimators` with early stopping disabled.
+
+The fixed settings are `objective="multi:softprob"`, `eval_metric="mlogloss"`, `tree_method="hist"`, `max_bin=64`, `random_state=42`, and `verbosity=0`. The CUDA probe selects the device for sequential training. The verified run used XGBoost 3.4.0 on `cuda:0` and CPU inference. Predictions use the maximum probability for every test row, with columns indexed by the global species mapping.
+
+### Held-out test results
+
+| Experiment | Accuracy | Macro precision | Macro recall | Macro F1 | MCC | Balanced accuracy | Macro OvR ROC-AUC |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Threshold5_Original | 0.8990 | 0.8358 | 0.8406 | 0.8235 | 0.8977 | 0.8406 | 0.9932 |
+| Threshold5_SMOTE | 0.9045 | 0.8568 | 0.8629 | 0.8459 | 0.9033 | 0.8629 | 0.9951 |
+| Threshold5_KDE | 0.9154 | 0.8494 | 0.8641 | 0.8438 | 0.9143 | 0.8641 | 0.9962 |
+| Threshold10_Original | 0.9376 | 0.9336 | 0.9221 | 0.9146 | 0.9360 | 0.9221 | 0.9993 |
+| Threshold10_SMOTE | 0.9416 | 0.9352 | 0.9287 | 0.9206 | 0.9401 | 0.9287 | 0.9989 |
+| Threshold10_KDE | 0.9396 | 0.9341 | 0.9313 | 0.9205 | 0.9380 | 0.9313 | 0.9990 |
+
+Threshold 5 KDE had the highest test accuracy (91.54%), while SMOTE had the highest macro F1 (0.8459). At Threshold 10, SMOTE had the highest test accuracy (94.16%) and macro F1 (0.9206). The Threshold 10 SMOTE and KDE macro F1 scores differ by about 0.00012 in this split. The benchmark reports point estimates.
+
+### Training-partition cross-validation and runtime
+
+| Experiment | CV folds | CV macro F1, mean ± SD | Final training rows after sampling | Final fit (s) | Test inference (s) |
+|---|---:|---:|---:|---:|---:|
+| Threshold5_Original | 4 | 0.7642 ± 0.0106 | 2,932 | 95.89 | 0.241 |
+| Threshold5_SMOTE | 4 | 0.8271 ± 0.0160 | 8,919 | 103.83 | 0.262 |
+| Threshold5_KDE | 4 | 0.8323 ± 0.0107 | 8,919 | 162.83 | 0.355 |
+| Threshold10_Original | 5 | 0.9029 ± 0.0306 | 1,985 | 37.55 | 0.072 |
+| Threshold10_SMOTE | 5 | 0.8955 ± 0.0333 | 3,461 | 31.10 | 0.047 |
+| Threshold10_KDE | 5 | 0.8885 ± 0.0249 | 3,461 | 29.25 | 0.043 |
+
+CV macro F1 is the mean and sample standard deviation across the training-partition folds. Final fit and test inference timings are reported separately from resampling. Both oversamplers reached the target for every eligible class in the verified run, and the sampling log recorded zero skips.
+
+### Running the benchmark and using the exports
+
+Open section 17 in a fresh Python Jupyter kernel with XGBoost 2.0+, NumPy, pandas, SciPy, scikit-learn, imbalanced-learn, threadpoolctl, Matplotlib, and IPython. Run the section in order. Set `XGB_BENCHMARK_DATA_DIR` if the original CSVs are outside the notebook's search paths, `XGB_BENCHMARK_DEVICE=cpu` to force CPU training, or `XGB_BENCHMARK_OUTPUT_DIR` to redirect exports. The default is `xgb_heldout_results/` next to the notebook. An existing output location receives a timestamped subdirectory for a new run. Running this section generates the CSVs, model files, and PNGs described below.
+
+| Export | Contents |
+|---|---|
+| `xgb_final_heldout_results.csv` | Seven test metrics, parameters, training and test sizes, devices, runtimes, and the model path for each experiment |
+| `xgb_cv_results.csv` and `xgb_cv_fold_metrics.csv` | Training-partition fold means and sample standard deviations, plus 27 individual fold records |
+| `xgb_reused_hyperparameters.csv` and `xgb_dataset_manifest.csv` | Exact reused parameters, source artifacts, ordered dataset fingerprints, and environment details |
+| `xgb_threshold{5,10}_split_indices.csv` and `xgb_threshold{5,10}_class_labels.csv` | Partitions, original row positions, split order, stable IDs, CV validation-fold assignments, and the mapping from probability columns to species |
+| `xgb_<experiment>_heldout_predictions.csv` and `xgb_<experiment>_heldout_probabilities.csv` | Test labels, predictions, confidence and per-species probabilities, joined by `Sample_ID` within the corresponding threshold |
+| `xgb_training_class_distributions.csv`, `xgb_sampling_log.csv`, and `xgb_<experiment>_feature_importance.csv` | Final training counts, skipped classes or numerical failures, and normalized gain by 4-mer |
+| `models/` and `plots/` | Six native XGBoost `.ubj` model files and 22 PNG figures at 300 DPI |
+
+The `Sample_ID` field hashes the ordered record's `(Species, Sequence)` values and appends its occurrence number among duplicates. The IDs and split files matched the existing Naive Bayes 80/20 exports. For paired comparisons, join on `Sample_ID` at the same threshold and confirm that the true species agrees. Use the class-label file to interpret `prob_class_<label>` columns.
+
+The notebook displays all figures inline. Test figures include metric and sampling comparisons, six confusion matrices, macro OvR ROC curves, and micro-averaged precision–recall curves with micro and macro average precision. Class distributions and native gain importance use final training data and models. CV macro F1 has its own figure. The updated section omits SHAP and evaluates each test observation without a confidence cutoff.
+
+### Interpretation and verification
+
+Historical tuning used the full corresponding dataset, which includes the rows assigned to the 20% test split. The held-out scores measure predictions on rows excluded from the new fitting, resampling, and early stopping. Fixed-parameter CV leaves historical model-selection bias in place. The new 30-row target differs from historical majority-class balancing, and the reused parameters may be suboptimal for the capped protocol.
+
+Verification reproduced the Random Forest 4-mer matrices, species encodings, and row indices. It also checked partition disjointness, reloaded all six saved models, recomputed the seven metrics from the test CSVs, and verified the inline and 300-DPI figure exports.
 
 ---
+
+The numbered sections below describe the historical benchmark (notebook sections 1–16). Their figures and results refer to the experimental stage named in each section.
 
 ## 1. Purpose of the Experiment
 
@@ -17,22 +88,22 @@ Specifically, the experiment aims to:
    - **SMOTE** (Synthetic Minority Over-sampling Technique),
    - **KDE** (Kernel Density Estimation in PCA-reduced subspace).
 3. Systematically optimize 9 core XGBoost hyperparameters per experimental condition via Successive Halving (`HalvingRandomSearchCV`).
-4. Evaluate classification performance under a rigorous **Stratified 5-Fold Cross-Validation** protocol with internal-only oversampling and out-of-fold (OOF) aggregation to avoid optimistic generalization bias.
+4. Summarize historical classification performance with stratified five-fold CV, resampling within each fitting fold and aggregating out-of-fold (OOF) predictions.
 5. Provide baseline comparison tables directly aligned with sister benchmarks in the project (Naive Bayes and Random Forest).
 
 ---
 
 ## 2. Experimental Overview
 
-The experiment implements a fully crossed $2 \times 3$ factorial design yielding 6 independent, non-interacting benchmark branches:
+The historical benchmark uses a fully crossed $2 \times 3$ design with six experiment configurations:
 - **Threshold 5:** `Threshold5_Original`, `Threshold5_SMOTE`, `Threshold5_KDE`
 - **Threshold 10:** `Threshold10_Original`, `Threshold10_SMOTE`, `Threshold10_KDE`
 
-Each branch executes independently through four sequential phases:
+The original notebook runs four phases for each configuration:
 1. **Feature Construction & Encoding:** Sequences are encoded into 256-dimensional tetranucleotide frequency vectors. Species strings are mapped to zero-indexed integer targets.
 2. **Hyperparameter Tuning:** 50 randomized candidates per experiment are screened across 5-fold inner stratified cross-validation using Successive Halving (`factor=2`, `min_resources=100`, scoring by Macro F1). A custom scikit-learn wrapper (`SampledXGBoost`) confines oversampling strictly within the `fit()` call of training folds.
-3. **Cross-Validation Evaluation (Phase 2 & Phase 3 OOF):** Models instantiated with the best hyperparameters undergo Stratified 5-Fold Cross-Validation. A 10% stratified sub-split carved from each training fold monitors early stopping (`early_stopping_rounds=20`), while validation folds are strictly reserved for testing. Full Out-of-Fold (OOF) predictions and probabilities are collected to build unbiased confusion matrices, ROC curves, and PR curves.
-4. **Interpretability & Model Archiving:** A single final model is trained on 100% of the dataset per branch to extract native XGBoost feature importances and compute SHAP values via `shap.TreeExplainer` on a subsample of 200 sequences.
+3. **Cross-validation (phases 2 and 3).** The selected configurations undergo stratified five-fold CV on the same datasets used for tuning. After fold resampling, a 10% stratified subset of the resampled fold monitors early stopping (`early_stopping_rounds=20`). The detailed phase 3 figures come from OOF predictions on the outer validation folds.
+4. **Interpretability and model archiving.** The final model for each configuration uses the full dataset as the source for resampling and an internal early-stopping split. It supplies native importance and SHAP values from a subsample of up to 200 sequences.
 
 ---
 
@@ -55,7 +126,8 @@ Each branch executes independently through four sequential phases:
 | **Class Distribution Minimum** | 5 sequences (smallest class) | 10 sequences (smallest class) |
 | **Class Imbalance Ratio** | $228 : 5 = 45.6 : 1$ | $228 : 10 = 22.8 : 1$ |
 | **Filtering Threshold Definition** | Species with $\ge 5$ occurrences retained | Species with $\ge 10$ occurrences retained |
-| **Train/Test Organization** | No separate held-out test split. 100% of samples evaluated via 5-fold CV. | No separate held-out test split. 100% of samples evaluated via 5-fold CV. |
+| **Historical evaluation** | Five-fold CV on all rows | Five-fold CV on all rows |
+| **Section 17 training / test** | 2,932 / 733 | 1,985 / 497 |
 
 ---
 
@@ -109,7 +181,7 @@ Oversampling is implemented in Cell 12 and executed strictly on training fold pa
 - **Dimensionality Challenge & Resolution:** Since feature dimension ($D=256$) exceeds class sample sizes ($N_c \in [3, 228]$), direct covariance estimation in 256D is mathematically singular. The notebook solves this via **PCA subspace projection**:
   1. For each class $c$ with $3 \le N_c < N_{\text{majority}}$:
      - Sets PCA components: $n_{\text{components}} = \min(N_c - 1, 50)$, ensuring $n_{\text{components}} < N_c$.
-     - Fits `sklearn.decomposition.PCA(n_components=n_components, random_state=42)` retaining up to 95% variance.
+     - Fits `sklearn.decomposition.PCA(n_components=n_components, random_state=42)` with that integer component count.
      - Projects class samples: $X_{c,\text{pca}} = \text{PCA}.\text{fit\_transform}(X_c)$.
   2. Density Estimation: Fits `scipy.stats.gaussian_kde(X_{c,\text{pca}}^T, bw_method='silverman')`.
   3. Sampling: Generates $N_{\text{synthetic}} = N_{\text{majority}} - N_c$ samples in PCA space via `kde.resample(N_{\text{synthetic}}, seed=42)`.
@@ -183,7 +255,9 @@ The benchmark executes 6 distinct experimental configurations:
 
 *(Note: `scale_pos_weight` is referenced in markdown comments in Cell 17, but was omitted from the code's `param_distributions` dictionary in Cell 18 and was never tuned).*
 
-### Optimal Hyperparameters Discovered (Cells 25–34)
+### Historical winners (cells 25–34)
+
+The table below rounds the values for display. Section 17 uses the full-precision values recorded in the notebook and writes them to the local reused-hyperparameters CSV.
 | Parameter | T5 Original | T5 SMOTE | T5 KDE | T10 Original | T10 SMOTE | T10 KDE |
 |:---|---:|---:|---:|---:|---:|---:|
 | `n_estimators` | 417 | 397 | 563 | 462 | 342 | 347 |
@@ -200,20 +274,20 @@ The benchmark executes 6 distinct experimental configurations:
 
 ---
 
-## 9. Cross-Validation Strategy
+## 9. Historical cross-validation strategy
 
 ### Splitting Architecture
 - **Scheme:** Stratified 5-Fold Cross-Validation (`StratifiedKFold(n_splits=5, shuffle=True, random_state=42)`).
-- **Evaluation Independence:** The full corresponding dataset ($N=3665$ for T5, $N=2482$ for T10) is partitioned into 5 stratified folds. There is **no external held-out test split**.
+- **Evaluation scope.** The five stratified folds cover the same complete datasets used for tuning (3,665 Threshold 5 rows and 2,482 Threshold 10 rows).
 
-### Strict Leakage-Free Protocol (Cell 42)
+### Historical out-of-fold procedure (cell 42)
 1. In each fold $k \in \{1..5\}$:
    - Slice fold training data ($X_{\text{train}}, y_{\text{train}}$) and fold validation data ($X_{\text{val}}, y_{\text{val}}$).
    - Validation fold $X_{\text{val}}$ is **never modified, never oversampled, and never scaled**.
 2. Training-Only Resampling:
    - If SMOTE or KDE is specified, synthetic samples are generated strictly from $X_{\text{train}}, y_{\text{train}}$, yielding $X_{\text{train\_os}}, y_{\text{train\_os}}$.
-3. Decoupled Early Stopping Split:
-   - A 10% stratified sub-validation split ($X_{\text{es}}, y_{\text{es}}$) is carved **strictly from the training fold** via `train_test_split(..., test_size=0.1, stratify=y_train_os, random_state=42)`.
+3. Early-stopping split after resampling
+   - A 10% stratified monitoring subset ($X_{\text{es}}, y_{\text{es}}$) is drawn after oversampling via `train_test_split(..., test_size=0.1, stratify=y_train_os, random_state=42)`. Its rows may include synthetic samples or share source observations with the fitting subset.
    - The remaining 90% ($X_{\text{tr}}, y_{\text{tr}}$) is fitted with `eval_set=[(X_es, y_es)]`.
    - Training halts if validation log-loss does not improve for 20 rounds (`early_stopping_rounds=20`).
 4. Out-of-Fold (OOF) Inference:
@@ -221,7 +295,7 @@ The benchmark executes 6 distinct experimental configurations:
    - Probabilities and predictions are stored alongside original sample indices.
 5. Global OOF Assembly:
    - Concatenates predictions across all 5 folds and restores original sample index order.
-   - Computes global benchmark metrics across the entire dataset without optimistic bias.
+   - Computes pooled metrics across the full dataset. Historical tuning on those same rows can make these estimates optimistic.
 
 ---
 
@@ -269,7 +343,7 @@ The notebook establishes performance comparisons across three distinct experimen
 
 ## 12. Interpretability Analysis
 
-Interpretability is executed in Cell 42 (lines 3121–3258) using a **single final model trained on 100% of the dataset** (with a 10% early stopping split):
+Historical cell 42 computes interpretability from one final model per experiment. The full dataset supplies the resampling input, followed by an internal 10% early-stopping split.
 
 ### 1. XGBoost Native Feature Importance
 - Extracted via `model.feature_importances_` (gain-based metric).
@@ -290,7 +364,7 @@ Interpretability is executed in Cell 42 (lines 3121–3258) using a **single fin
 
 ## 13. Complete Pipeline
 
-### End-to-End Execution Flowchart
+### Historical execution flow
 ```
 Raw DNA Sequences (merged_min5.csv / merged_min10.csv)
    │
@@ -315,7 +389,7 @@ Threshold 5 Pipeline (N=3,665, C=279)                      Threshold 10 Pipeline
              Custom SampledXGBoost wrapper guarantees oversampling happens strictly inside fit()
                                   │
                                   ▼
-   [Stage 2] Authoritative Evaluation: 5-Fold Stratified CV with OOF Collection (run_full_evaluation)
+   [Stage 2] Historical 5-fold stratified CV with OOF collection (run_full_evaluation)
              - Training fold oversampled; validation fold strictly untouched
              - 10% stratified sub-split from training fold for early stopping (patience=20)
              - Full out-of-fold (OOF) predictions collected and restored to original ordering
@@ -333,9 +407,9 @@ Threshold 5 Pipeline (N=3,665, C=279)                      Threshold 10 Pipeline
 
 ---
 
-## 14. Results
+## 14. Historical results
 
-### 1. Phase 3 Authoritative Out-of-Fold (OOF) Benchmark Results (Cell 43)
+### 1. Phase 3 pooled out-of-fold metrics (cell 43)
 *Computed by concatenating held-out validation fold predictions across all 5 folds into a single full-dataset prediction vector ($N=3,665$ for T5; $N=2,482$ for T10) and computing global metrics via `compute_metrics` in Cell 43:*
 
 | Experiment | Accuracy | Macro Precision | Macro Recall | Macro F1 | MCC | Balanced Accuracy | Macro ROC-AUC |
@@ -388,7 +462,7 @@ Threshold 5 Pipeline (N=3,665, C=279)                      Threshold 10 Pipeline
 
 ---
 
-## 15. Error Analysis
+## 15. Historical error analysis
 
 Error patterns are documented via Out-of-Fold classification reports and confusion matrices generated in Cell 43:
 
@@ -403,7 +477,7 @@ Error patterns are documented via Out-of-Fold classification reports and confusi
 
 ---
 
-## 16. Key Observations from the Notebook
+## 16. Historical out-of-fold observations
 
 1. **KDE Oversampling Delivers Highest Overall Performance:**
    In both threshold datasets, PCA-projected KDE consistently achieves the highest Accuracy, Macro F1, and MCC:
@@ -418,7 +492,7 @@ Error patterns are documented via Out-of-Fold classification reports and confusi
 
 ---
 
-## 17. Reproducibility Information
+## 17. Historical environment and seeds
 
 ### Environment & Software Stack
 - **Operating System:** Windows (compatible with Linux/x86_64).
@@ -447,60 +521,28 @@ Error patterns are documented via Out-of-Fold classification reports and confusi
 
 ---
 
-## 18. Limitations / Important Methodological Notes
+## 18. Historical limitations
 
-1. **No External Test Hold-Out:**
-   All metrics represent 5-fold cross-validation performance. Generalization to newly sequenced diatoms from independent geographic regions or repositories is not evaluated on an external hold-out set.
+1. **Full-dataset evaluation.** Historical CV used the same datasets as historical tuning. The archival block scored the original rows after using them as the source for its final training and early-stopping data. Section 17 adds a test partition from the same datasets. Evaluation on new sequences from independent sources remains outside the scope of both protocols.
 2. **KDE Sample Truncation ($N_c < 3$):**
    Species with fewer than 3 sequences in a training fold cannot support PCA and KDE bandwidth estimation. These rare classes are passed through unaugmented, meaning KDE class balancing is partial for the rarest classes in Threshold 5.
 3. **Device Configuration Inconsistency:**
    During hyperparameter tuning (Cell 20), `SampledXGBoost` hardcodes `device='cuda'`. In the full evaluation runner (Cell 42), `XGBClassifier` specifies `n_jobs=-1` without `device='cuda'`. Consequently, tuning leveraged GPU acceleration while full CV evaluation executed across multicore CPU workers.
 4. **Summary Table Discrepancy:**
-   Notebook Cell 59 outputs `xgb_summary_all_experiments.csv` using the **archived (biased) train-set metrics** (Accuracy $0.98–1.00$). The **correct cross-validation results are saved in `xgb_summary_all_experiments_cv_corrected.csv` (Cell 48)**, which reports the 5-fold CV fold averages from Phase 2. In addition, global concatenated Out-of-Fold (OOF) metrics and per-fold standard deviations are logged in Cell 43 and stored in `xgb_results/<exp>/<exp>_cv_metrics.json`. Researchers must take care never to cite the Cell 59 tables.
+   Notebook Cell 59 outputs `xgb_summary_all_experiments.csv` using the **archived (biased) train-set metrics** (Accuracy $0.98–1.00$). The **correct cross-validation results are saved in `xgb_summary_all_experiments_cv_corrected.csv` (Cell 48)**, which reports the 5-fold CV fold averages from Phase 2. In addition, global concatenated Out-of-Fold (OOF) metrics and per-fold standard deviations are logged in Cell 43 and stored in `xgb_results/<exp>/<exp>_cv_metrics.json`. Use the cell 59 tables only when documenting the archived full-data evaluation.
 5. **Decoupled Tuning and Early Stopping:**
    Early stopping was not active during `HalvingRandomSearchCV` (models ran to fixed `n_estimators`). Early stopping was introduced subsequently during CV re-evaluation.
 
 ---
 
-## 19. Paper-Writing Context
+## 19. Paper-writing context
 
-### Methods Information to Preserve
-- **Feature Extraction:** Tetranucleotide ($k=4$) frequency vector, normalized to sum to 1.0 ($D=256$).
-- **Handling of IUPAC Degenerate Characters:** Included in sliding window sequence progression; non-canonical windows excluded from canonical counts.
-- **Cross-Validation Scheme:** Stratified 5-fold CV on full dataset; zero data leakage (oversampling strictly inside training folds).
-- **KDE Subspace Formulation:** PCA projection ($n_{\text{comp}} \le 50$, 95% variance), Gaussian KDE with Silverman's rule, inverse projection, negative clipping, row re-normalization.
-- **Adaptive SMOTE:** $k_{\text{neighbors}} = \min(5, \min(N_c) - 1)$; singletons bypassed.
-- **Hyperparameter Optimization:** `HalvingRandomSearchCV` ($N_{\text{cand}}=50$, $\text{factor}=2$, $\text{min\_res}=100$, 5-fold CV, F1-macro scoring).
-- **Early Stopping:** Decoupled 10% stratified validation split carved strictly from training fold, patience $= 20$ rounds.
+Report the held-out results and training-partition CV results from the notebook's section 17 in separate tables. State the prediction split, sample counts, four Min5 or five Min10 folds, capped sampling, full-dataset historical tuning, and fixed boosting rounds. Treat differences between Threshold 5 and Threshold 10 as descriptive because the datasets contain different species sets.
 
-### Results Information to Preserve
-- **Threshold 5 KDE:** Accuracy $= 90.26\%$, Macro F1 $= 86.63\%$, MCC $= 0.9013$, Macro AUC $= 0.9946$.
-- **Threshold 5 Original:** Accuracy $= 88.68\%$, Macro F1 $= 85.06\%$, MCC $= 0.8852$, Macro AUC $= 0.9956$.
-- **Threshold 5 SMOTE:** Accuracy $= 88.81\%$, Macro F1 $= 83.80\%$, MCC $= 0.8866$, Macro AUC $= 0.9924$.
-- **Threshold 10 KDE:** Accuracy $= 94.80\%$, Macro F1 $= 93.26\%$, MCC $= 0.9466$, Macro AUC $= 0.9984$.
-- **Threshold 10 Original:** Accuracy $= 93.92\%$, Macro F1 $= 91.79\%$, MCC $= 0.9374$, Macro AUC $= 0.9982$.
-- **Threshold 10 SMOTE:** Accuracy $= 93.67\%$, Macro F1 $= 91.46\%$, MCC $= 0.9349$, Macro AUC $= 0.9974$.
+The sampling comparison, held-out ROC curves, and precision–recall curves are displayed inline and exported to the local plots directory. Class distributions and gain importance use the training data or final models. The original OOF and SHAP plots describe the historical protocol.
 
-### Experimental Design Information
-- Fully crossed $2 \times 3$ design: 2 Thresholds ($T=5, T=10$) $\times$ 3 Sampling Methods (Original, SMOTE, KDE).
-- Threshold 5 contains 3,665 sequences across 279 species; Threshold 10 contains 2,482 sequences across 97 species.
-- Total hyperparameter search time: 791.9 minutes ($\sim 13.2$ GPU hours).
+## 20. Paper-ready summary
 
-### Figures and Tables Worth Reproducing
-- **Table:** Authoritative Cross-Validation Table (`xgb_summary_all_experiments_cv_corrected.csv` from Cell 48).
-- **Figure 1:** Multi-metric Benchmark Comparison (`xgb_benchmark_comparison.png`).
-- **Figure 2:** Sampling Strategy by Threshold Bar Plot (`xgb_cv_threshold_comparison_overfitting_corrected.png`).
-- **Figure 3:** Out-of-Fold Macro-Averaged ROC Curves (`<exp>_roc_curve.png`).
-- **Figure 4:** SHAP Summary Beeswarm Plot for Threshold 5 and 10 KDE (`<exp>_shap_summary.png`).
-
----
-
-## 20. Paper-Ready Summary
-
-### Draft Academic Summary
-
-> **Methodology:**  
-> We evaluated Extreme Gradient Boosting (XGBoost) for taxonomic species classification of diatom genomic sequences under conditions of extreme class imbalance. DNA sequences were represented as normalized 256-dimensional tetranucleotide ($k=4$) frequency vectors across two filtering thresholds: Threshold 5 (3,665 sequences, 279 species; imbalance ratio 45.6:1) and Threshold 10 (2,482 sequences, 97 species; imbalance ratio 22.8:1). For each threshold, three class-balancing strategies were benchmarked: natural distribution (Original), Synthetic Minority Over-sampling Technique (SMOTE with adaptive $k$-nearest neighbors), and Kernel Density Estimation (KDE) formulated via PCA subspace projection (retaining 95% variance) and inverse transformation. Hyperparameters across 9 dimensions were systematically optimized using Successive Halving (`HalvingRandomSearchCV`, 50 candidates, halving factor 2) evaluated by macro-averaged F1 under 5-fold cross-validation. Final performance was established using Stratified 5-Fold Cross-Validation, wherein oversampling was restricted strictly to training partitions, early stopping (patience $= 20$) was monitored on an internal 10% stratified sub-split, and out-of-fold (OOF) predictions were pooled across all validation folds. Model interpretability was evaluated through TreeExplainer SHAP analysis on a representative sequence subset.
+> We evaluated XGBoost for diatom species classification using 256 normalized tetranucleotide frequencies. We applied a species-stratified 80/20 split at each dataset threshold. The Threshold 5 split contained 2,932 training and 733 test sequences across 279 species. The Threshold 10 split contained 1,985 training and 497 test sequences across 97 species. Original, capped SMOTE, and capped PCA–Gaussian KDE shared the same split within each threshold. Oversampling targeted 30 rows per eligible class and was performed within each fitting partition. We used four-fold CV on the Threshold 5 training partition and five-fold CV on the Threshold 10 training partition. Each experiment reused its historically selected hyperparameters and boosting rounds with early stopping disabled.
 >
-> **Results:**  
-> XGBoost demonstrated strong taxonomic classification capability across both datasets. PCA-projected KDE oversampling emerged as the superior strategy in both regimes, achieving an Out-of-Fold Accuracy of **90.26%** and Macro F1 of **86.63%** ($\text{MCC} = 0.9013$, $\text{AUC} = 0.9946$) on Threshold 5 (279 classes), and an Accuracy of **94.80%** and Macro F1 of **93.26%** ($\text{MCC} = 0.9466$, $\text{AUC} = 0.9984$) on Threshold 10 (97 classes). By contrast, conventional SMOTE oversampling offered no statistically meaningful improvement over the unmodified original distribution (Macro F1 of 83.80% vs. 85.06% on Threshold 5; 91.46% vs. 91.79% on Threshold 10), indicating that linear interpolation in 256-dimensional k-mer space introduces boundary artifacts among closely related species. Filtering species with fewer than 10 occurrences yielded an absolute accuracy gain of $\sim 4.5–5.2\%$, identifying ultra-rare diatom taxa as the primary source of classification error.
+> On the 20% test split, Threshold 5 KDE achieved the highest accuracy (91.54%), and Threshold 5 SMOTE achieved the highest macro F1 (0.8459). Threshold 10 SMOTE achieved 94.16% accuracy and 0.9206 macro F1, with KDE close in macro F1 (0.9205). The test rows were excluded from the new fitting process. The historical hyperparameter search used both complete datasets, so these estimates retain historical model-selection bias. The new capped oversampling protocol can change which hyperparameters are optimal.

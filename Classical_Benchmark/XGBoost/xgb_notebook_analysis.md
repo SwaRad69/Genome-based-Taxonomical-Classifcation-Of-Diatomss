@@ -6,9 +6,42 @@
 |---|---|
 | File | `XGBoost_Benchmark_Results.ipynb` |
 | Kernel | `Python (XGBoost Env)` — Python 3.13.14 |
-| Total cells | 60 (markdown + code) |
-| Cell 49 status | **Archived** (explicitly marked superseded; old pipeline retained for methodological reference only) |
+| Total cells | 67 (60 historical and 7 appended) |
+| Historical archive | Cells 49–52 contain the archived full-data evaluation |
 | XGBoost version | 3.4.0 (CUDA 13.3, GPU-enabled, `tree_method='hist'`) |
+
+---
+
+## Section 17 — 80/20 fixed-parameter evaluation
+
+The notebook appends this section after the 60 historical cells. The original cells and output records were preserved byte for byte. Cell numbers below are one-based.
+
+| Cell | Purpose |
+|---|---|
+| 61 | Protocol, run instructions, and historical tuning limitations |
+| 62 | Dependencies, full-precision winners, 4-mer encoding, ordered-input checks, species mapping, and split creation |
+| 63 | Capped resampling, CUDA probe and CPU fallback, model fit and inference, and metric definitions |
+| 64 | Executes the benchmark and exports the separate test and CV tables, predictions, and models |
+| 65–67 | Documents, generates, and displays the held-out figures and training diagnostics |
+
+Each threshold has one shared split matching the Random Forest row indices. Threshold 5 uses 2,932 training rows and 733 test rows with four-fold training CV. Threshold 10 uses 1,985 training rows and 497 test rows with five-fold training CV. Every fold and final model uses its full historical boosting-round count. Oversampling targets 30 training rows for each eligible minority class and occurs only on the current fitting partition. The final test predictions use probability argmax with no confidence cutoff. [Methods and complete score tables](XGBOOST_BENCHMARK_METHODS.md#current-8020-evaluation)
+
+### Verified results and artifact provenance
+
+| Experiment | Accuracy | Macro precision | Macro recall | Macro F1 | MCC | Balanced accuracy | Macro OvR ROC-AUC |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Threshold5_Original | 0.8990 | 0.8358 | 0.8406 | 0.8235 | 0.8977 | 0.8406 | 0.9932 |
+| Threshold5_SMOTE | 0.9045 | 0.8568 | 0.8629 | 0.8459 | 0.9033 | 0.8629 | 0.9951 |
+| Threshold5_KDE | 0.9154 | 0.8494 | 0.8641 | 0.8438 | 0.9143 | 0.8641 | 0.9962 |
+| Threshold10_Original | 0.9376 | 0.9336 | 0.9221 | 0.9146 | 0.9360 | 0.9221 | 0.9993 |
+| Threshold10_SMOTE | 0.9416 | 0.9352 | 0.9287 | 0.9206 | 0.9401 | 0.9287 | 0.9989 |
+| Threshold10_KDE | 0.9396 | 0.9341 | 0.9313 | 0.9205 | 0.9380 | 0.9313 | 0.9990 |
+
+The six CUDA runs produced 27 CV fold records, six model files, and 22 inline figures with matching 300-DPI exports. Reloaded models reproduced the held-out predictions and probabilities. The test CSVs and figure inputs use the same disjoint 20% partitions, and the split files match the existing Naive Bayes exports. Use `Sample_ID` within the corresponding threshold for comparisons.
+
+The historical search used the entire corresponding dataset, including the new test rows. The new fits keep those rows held out, and the fixed-parameter CV results retain the historical model-selection bias. Historical SMOTE and KDE targeted the majority-class count. Their selected parameter values may be suboptimal under the new cap of 30.
+
+The remaining numbered sections document the historical notebook sections 1–16, including the full-dataset tuning, two CV reports, and archived full-data predictions.
 
 ---
 
@@ -23,7 +56,7 @@
 | Max class size (raw) | 228 | 228 |
 | Columns required | `Sequence`, `Species` | same |
 
-Both CSVs are loaded from the same directory as the notebook.
+The historical loader resolves both CSVs relative to the working directory.
 Dataset origin (e.g., GenBank, BOLD, merged) is **not stated inside the notebook** — it is assumed to be pre-existing.
 Class imbalance thresholds (5, 10) define the minimum number of samples a species must have to be retained in the dataset.
 
@@ -57,7 +90,7 @@ Class imbalance thresholds (5, 10) define the minimum number of samples a specie
 
 ---
 
-## 5. Oversampling Methods
+## 5. Historical oversampling methods
 
 ### 5a. Original (No oversampling)
 - Training fold is used as-is.
@@ -181,28 +214,28 @@ Six independent experiments, forming a 2x3 factorial design:
 - Function: `run_cv_experiment_with_early_stopping`
 - Stratified 5-fold CV with best hyperparameters.
 - Oversampling inside each training fold.
-- Early stopping: 10% split from each training fold; patience=20.
+- Early stopping monitors a 10% subset of the fold after resampling, with patience of 20 rounds.
 - Results stored in `final_results`.
 
-### Phase 3 — Full OOF Evaluation (Section 13) — AUTHORITATIVE
+### Phase 3 — Historical pooled out-of-fold evaluation (section 13)
 - Function: `run_full_evaluation` (corrected version in Cell 42).
 - Stratified 5-fold CV: `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)`.
 - Oversampling **only on training fold** each iteration.
-- 10% early-stopping split from training fold only.
+- The 10% early-stopping subset is drawn after fold resampling.
 - Predictions collected as **Out-of-Fold (OOF)** predictions on the validation fold.
 - Metrics computed:
   - (a) Per-fold metrics
   - (b) Mean +/- std across 5 folds
   - (c) Full OOF set metrics
 - Confusion matrix, ROC curve, PR curve from **concatenated OOF predictions** (not training data).
-- One final model trained on full dataset for SHAP/feature importance only.
+- The full dataset supplies the resampling input for the final model used for SHAP and feature importance.
 
 ---
 
 ## 11. Training Procedure
 
 - XGBClassifier instantiated fresh for each fold with best_params.
-- 90% of fold training data for training, 10% for early stopping monitor.
+- Each resampled fold is split into 90% for fitting and 10% for early-stopping monitoring.
 - Early stopping on `mlogloss`, patience = 20 rounds.
 - GPU (CUDA) acceleration used in SampledXGBoost.
 - Final model (for SHAP): trained on full dataset + oversampling.
@@ -225,9 +258,9 @@ AUC is set to NaN if fewer than 2 classes exist in a fold or if probability shap
 
 ---
 
-## 13. Results
+## 13. Historical results
 
-### Phase 2 Authoritative CV Results (from `xgb_summary_all_experiments_cv_corrected.csv`)
+### Phase 2 historical fold means (from `xgb_summary_all_experiments_cv_corrected.csv`)
 
 | Experiment | Accuracy | Precision | Recall | F1 | MCC | Bal.Acc | AUC |
 |---|---|---|---|---|---|---|---|
@@ -239,7 +272,7 @@ AUC is set to NaN if fewer than 2 classes exist in a fold or if probability shap
 | T10_KDE | 0.9472 | 0.9380 | 0.9340 | 0.9269 | 0.9458 | 0.9340 | 0.9986 |
 
 > [!IMPORTANT]
-> These are the **correct and authoritative** results from the corrected OOF cross-validation pipeline.
+> These are historical fold means. The detailed phase 3 block also reports pooled OOF metrics. Both phases used the datasets that supplied the historical hyperparameter search.
 
 ### Archived / Superseded Results (from Cell 52 — biased, training-set evaluation)
 
@@ -281,7 +314,7 @@ AUC is set to NaN if fewer than 2 classes exist in a fold or if probability shap
 - `xgb_final_tuned_results.csv` — Phase 2 CV results.
 - `xgb_threshold_optimization.csv` — Threshold optimization results.
 - `xgb_summary_all_experiments.csv` — Summary (from archived pipeline; biased).
-- `xgb_summary_all_experiments_cv_corrected.csv` — AUTHORITATIVE corrected CV summary.
+- `xgb_summary_all_experiments_cv_corrected.csv` — historical phase 2 CV fold means.
 - `summary_best_per_experiment.csv` — Naive-Bayes-compatible format (biased).
 - `summary_best_per_experiment_cv_corrected.csv` — NB-compatible format (corrected).
 - `xgb_benchmark_comparison.png` — Bar charts (5 metrics x 6 experiments).
@@ -324,13 +357,13 @@ The T10_KDE coverage of 0.24% at threshold 0.99 is a notable outlier.
 
 ---
 
-## 17. Methodological Notes and Ambiguities
+## 17. Historical methodological notes
 
 ### Confirmed design decisions (explicit in notebook)
-1. **No held-out test set.** The notebook states: "There is NO separate held-out test set." Both hyperparameter tuning and final evaluation use the full dataset.
-2. **No nested CV.** Hyperparameter selection and evaluation share the same data. The authoritative CV results are not true held-out test performance.
+1. **Historical evaluation scope.** Historical tuning and CV use the full datasets. The appended section adds one 20% test split per dataset for the new fits.
+2. **Historical selection bias.** Hyperparameter selection and the historical evaluation share the same data. Section 17 retains the selected parameters and their exposure to the test rows.
 3. **Oversampling strictly inside training folds.** Enforced via `SampledXGBoost` and the corrected `run_full_evaluation`.
-4. **Early stopping uses a 10% split from the training fold,** separate from the validation fold.
+4. **Historical early stopping.** A 10% split of the resampled training fold monitors early stopping. The outer validation fold remains untouched.
 
 ### Ambiguities and issues identified
 
@@ -338,18 +371,18 @@ The T10_KDE coverage of 0.24% at threshold 0.99 is a notable outlier.
 
 2. **Two evaluation pipelines coexist in the same notebook.** Cell 42 (corrected OOF) and Cell 50 (old, biased). Cell 52 (old pipeline call) was **executed** and produced outputs. Files written to disk (`*_predictions.csv`, `*_metrics.json`) are from the biased run. The corrected run's outputs (`*_oof_predictions.csv`, per-fold JSON) are distinct files.
 
-3. **Summary table discrepancy.** Cell 59 (`xgb_summary_all_experiments.csv`) reports **archived pipeline metrics** (0.97-0.99 Accuracy). The correct values (0.88-0.95) are in Cell 48 (`xgb_summary_all_experiments_cv_corrected.csv`).
+3. **Summary table discrepancy.** Cell 59 (`xgb_summary_all_experiments.csv`) reports **archived pipeline metrics** (0.97-0.99 Accuracy). The historical phase 2 fold means are in cell 48 (`xgb_summary_all_experiments_cv_corrected.csv`).
 
 4. **Threshold optimization uses archived in-sample probabilities** (not OOF). Perfect F1 at high thresholds and 0.24% coverage for T10_KDE are artifacts of evaluating on training data.
 
 5. **`device='cuda'` inconsistency.** `SampledXGBoost` hard-codes `device='cuda'`. The corrected `run_full_evaluation` (Cell 42) does **not** specify `device='cuda'`. The corrected final evaluation may have run on CPU.
 
-6. **KDE expansion size equals SMOTE exactly** for both T5 and T10. This implies both strategies use the majority class count as the target size. Worth confirming in the KDE implementation.
+6. **Historical KDE target and PCA.** Both oversamplers target the majority-class count. KDE passes the integer component count `min(n_samples - 1, 50)` to PCA, and its implementation uses no 95% variance cutoff.
 
 7. **SHAP API version compatibility.** The code checks `isinstance(shap_values, list)` to branch between old and new SHAP API. Given shap 0.52.0 + XGBoost 3.4.0, the actual behavior at runtime should be verified.
 
-8. **Dataset provenance not documented.** The source of `merged_min5.csv` and `merged_min10.csv` is not stated inside the notebook. Species labels are integer-encoded; no mapping back to species names is performed anywhere.
+8. **Dataset provenance and labels.** The extraction project documents the merged inputs. Section 17 exports the species names and their probability column order. [Data extraction and dataset splits](../../data_extraction/genbank_bold_french/README.md)
 
 9. **`RANDOM_STATE` global constant is unused.** `RANDOM_STATE = 42` is defined but all functions hard-code `random_state=42` directly. The global constant serves no functional purpose.
 
-10. **Phase 2 vs Phase 3 metrics differ slightly.** Small differences arise from differences in label encoding handling and fold assignment between `run_cv_experiment_with_early_stopping` (Cell 36) and `run_full_evaluation` (Cell 42).
+10. **Historical aggregation.** The phase 2 summary averages the fold metrics. Phase 3 reports fold statistics and metrics recomputed on concatenated OOF predictions. These aggregates can differ, and the two runners also use different model settings.
