@@ -2,11 +2,76 @@
 
 > **Document Classification:** Comprehensive Research-Context & Methodological Specification  
 > **Source Artifact:** `Classical_Benchmark/Naive_Bayes/nb_benchmark.ipynb`  
-> **Integrity Verification:** Directly verified against raw notebook code, markdown descriptions, stdout/stderr streams, and cell outputs (Cells 1–8). No code or execution states in the notebook were modified.
+> **Sources:** The [notebook](nb_benchmark.ipynb), its saved tuning outputs, the historical tuning CSVs at revision `b38dc21`, and the [current benchmark exports](nb_heldout_results/).
 
 ---
 
-# 1. Experiment Overview
+# Current 80/20 held-out benchmark
+
+## Inputs and splits
+
+The notebook evaluates Original, SMOTE, and KDE on each of two curated dataset CSVs. It reads the same `merged_min5.csv` and `merged_min10.csv` as Random Forest. A SHA-256 fingerprint of the ordered `(Species, Sequence)` records checks dataset identity and row order before fitting. Each dataset is split once on its original row positions using `train_test_split(test_size=0.20, stratify=y, random_state=42)`. All three sampling conditions reuse those indices and cross-validation folds.
+
+| Dataset | Sequences | Species | Training rows | Test rows | Smallest training class | CV folds |
+|---|---:|---:|---:|---:|---:|---:|
+| `merged_min5.csv` | 3,665 | 279 | 2,932 | 733 | 4 | 4 |
+| `merged_min10.csv` | 2,482 | 97 | 1,985 | 497 | 8 | 5 |
+
+Naive Bayes retains its historical 256-dimensional encoding. It uppercases sequences, counts canonical 4-mers over `ATGC` with a step of one, and divides by **all** sliding windows (`L − 3` for sequences of at least four bases). Windows containing ambiguous symbols contribute to the denominator. This normalization convention yields an encoding difference from Random Forest, which divides by the number of canonical windows. Species are mapped to integer labels by a separate `LabelEncoder` for each dataset. Each prediction export aligns probability columns to the corresponding dataset-wide label mapping.
+
+## Sampling, fitting, and historical selection
+
+- **Original** uses the existing class counts in the training partition.
+- **SMOTE** raises eligible classes to 30 samples using `k_neighbors = min(5, smallest_eligible_class_count - 1)` and seed 42. Eligible classes contain 2–29 samples.
+- **KDE** fits class-specific PCA with up to `min(class_count - 1, 50, n_features)` components and a multivariate Gaussian KDE with Silverman bandwidth. It draws enough samples to reach 30 with seed 42, applies inverse PCA, clips negative values, and normalizes synthetic rows by their sum. Zero-sum rows stay zero. Classes with fewer than three samples, constant features, or a failed PCA/KDE fit are skipped. Both samplers leave classes of 30 or more unchanged.
+
+Each CV fold gets a fresh model. Resampling and model fitting use its training fold. `MultinomialNB` uses a fresh `MinMaxScaler` fitted on the resampled training features, then applies that scaler to validation features. `GaussianNB` uses unscaled features. The final fit follows the same steps on the complete 80% training split and scores the untouched 20% test split. The reported final training runtime includes resampling, applicable scaling, and fitting. Feature extraction and test scoring are outside that timer.
+
+The fixed configurations are the highest historical Macro F1 rows in the original tuning CSVs at revision `b38dc21`. Min5 reuses `MultinomialNB` with `alpha=0.01` for Original and `alpha=0.1` for SMOTE and KDE. Min10 reuses `GaussianNB(var_smoothing=0.001)` for all three. The current section performs no hyperparameter search. [Reused configurations and historical CV scores](nb_heldout_results/nb_reused_hyperparameters.csv)
+
+Historical five-fold selection used the full datasets, including the rows now in the test splits. The 20% sets are held out from the current model fitting, scaling, and resampling, and their scores remain subject to historical selection. Historical SMOTE and KDE balanced training-fold classes to their majority count. The current fits use capped Random Forest oversampling, so the historical configurations were selected under a different sampling protocol.
+
+## Held-out test results
+
+| Threshold | Sampling | Accuracy | Macro precision | Macro recall | Macro F1 | MCC | Balanced accuracy | Macro OvR ROC-AUC |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 5 | Original | 0.8704 | 0.8056 | 0.8145 | 0.8000 | 0.8687 | 0.8145 | 0.9935 |
+| 5 | SMOTE | 0.8704 | 0.8102 | 0.8298 | 0.8064 | 0.8688 | 0.8298 | 0.9934 |
+| 5 | KDE | 0.8827 | 0.8260 | 0.8477 | **0.8239** | 0.8812 | 0.8477 | 0.9938 |
+| 10 | Original | 0.8934 | 0.9087 | 0.8816 | 0.8763 | 0.8907 | 0.8816 | 0.9895 |
+| 10 | SMOTE | 0.8934 | 0.9073 | 0.8793 | 0.8754 | 0.8908 | 0.8793 | 0.9879 |
+| 10 | KDE | 0.8974 | 0.9078 | 0.8901 | **0.8789** | 0.8949 | 0.8901 | 0.9956 |
+
+The table is rounded to four decimal places. The CSV contains full-precision test scores, sample counts before and after sampling, and final training times. [Held-out result CSV](nb_heldout_results/nb_final_heldout_results.csv)
+
+## Training-partition cross-validation
+
+Shuffled stratified CV uses seed 42 and computes the same seven metrics per validation fold. The summary reports the arithmetic mean and population standard deviation (`ddof=0`) per metric. The 27 fold records are exported separately from the final test results. [CV summary](nb_heldout_results/nb_cv_results.csv) · [Fold-level metrics](nb_heldout_results/nb_cv_fold_metrics.csv)
+
+## Run and inspect the benchmark
+
+1. Start a fresh Python Jupyter kernel with NumPy, pandas, SciPy, scikit-learn, imbalanced-learn, and Matplotlib installed. The dataset manifest records package versions used by the exported run.
+2. Use the original Random Forest input copies. Place both CSVs next to either benchmark notebook or set `NB_BENCHMARK_DATA_DIR` to their directory before running the setup cell. The notebook can also find the local project dataset mirror when present.
+3. Run the appended **Naive Bayes 80/20 held-out benchmark** section in order. The first run writes to `nb_heldout_results/`. Later runs use `runs/<run_id>/` for CSVs and `plots/<run_id>/` for figures under that directory.
+
+| Artifact | Contents |
+|---|---|
+| [Dataset manifest](nb_heldout_results/nb_dataset_manifest.csv) | Dataset fingerprints, split settings, CV fold counts, sampling cap, training thread limit, and package versions |
+| [Min5 split](nb_heldout_results/nb_threshold5_split_indices.csv) and [Min10 split](nb_heldout_results/nb_threshold10_split_indices.csv) | Zero-based CSV row positions, partition order, sample IDs, accessions when available, species labels, and validation fold assignments for training rows |
+| [Min5 class labels](nb_heldout_results/nb_threshold5_class_labels.csv) and [Min10 class labels](nb_heldout_results/nb_threshold10_class_labels.csv) | Species label to probability column mappings |
+| `nb_Threshold{5,10}_{Original,SMOTE,KDE}_heldout_predictions.csv` | Six exports of test identifiers, true and predicted labels, and per-species probabilities |
+| [Training class distributions](nb_heldout_results/nb_training_class_distributions.csv) | Per-experiment species counts before and after sampling the final training split |
+| [Figures](nb_heldout_results/plots/) | Seventeen 300 DPI PNGs. Held-out metric comparisons, confusion matrices, and OvR ROC and precision–recall curves use the 20% test results. Runtime and class distribution plots describe training. The CV Macro F1 figure uses training-partition validation folds. |
+
+`Sample_ID` uses the SHA-256 hash of the species and sequence record plus its occurrence number. The split exports also retain source accession when available for cross-model joins.
+
+---
+
+# Historical full-dataset tuning audit
+
+Sections 1–13 document the original tuning cells and outputs. The historical sampling, results, and execution order below apply to that archived workflow.
+
+## 1. Experiment Overview
 
 ### Purpose of the Experiment
 The primary purpose of this experiment is to establish a foundational classical machine learning baseline for **diatom species taxonomical classification from raw genomic DNA sequences**. The experiment evaluates probabilistic Naive Bayes classifiers under severe class imbalance and assesses the efficacy of synthetic oversampling techniques on high-dimensional genomic sequence representations.
@@ -39,7 +104,7 @@ The goal is to determine the optimal Naive Bayes architecture and hyperparameter
 
 ---
 
-# 2. Dataset
+## 2. Dataset
 
 ### Dataset Source and Provenance
 - **Files Loaded in Notebook:** `merged_min5.csv` and `merged_min10.csv` via `pd.read_csv()`.
@@ -64,12 +129,12 @@ The goal is to determine the optimal Naive Bayes architecture and hyperparameter
 
 ### Filtering and Selection Criteria
 - **In-Notebook Filtering:** None. The notebook ingests all rows from the CSVs as-is. No sequences are filtered out by length, quality score, or taxonomic rank within the notebook code.
-- **Feature Selection:** None. All 256 4-mers are retained without variance thresholding, mutual information filtering, or PCA.
-- **Missing-Value Handling:** Not explicitly handled in code. No `dropna()` or imputation is called; input sequences and labels are assumed complete and clean.
+- **Historical Feature Selection:** All 256 4-mers are retained. The historical feature encoding and samplers use no PCA.
+- **Historical Missing-Value Handling:** The tuning cells assume complete sequences and species labels.
 
 ---
 
-# 3. Data Preprocessing
+## 3. Data Preprocessing
 
 The preprocessing pipeline occurs in strict chronological order as defined in Cell 1 and executed in `run_experiment`:
 
@@ -157,7 +222,7 @@ Raw CSV Row (Sequence String, Species String)
 
 ---
 
-# 4. Experimental Design
+## 4. Experimental Design
 
 ### Cross-Validation Strategy
 - **Validation Protocol:** 5-Fold Stratified Cross-Validation (`StratifiedKFold`).
@@ -169,7 +234,7 @@ Raw CSV Row (Sequence String, Species String)
 - **Repetitions:** Single run (no repeated cross-validation).
 
 ### Train / Test Organization
-- **Holdout Test Set:** **None.** The notebook does not reserve an independent holdout test set.
+- **Historical Evaluation:** Full-dataset stratified CV supplied both the candidate-selection and reporting scores.
 - All evaluation metrics are derived directly from the validation folds of the 5-fold cross-validation split.
 
 ### Hyperparameter Search and Optimization
@@ -191,7 +256,7 @@ Raw CSV Row (Sequence String, Species String)
 
 ---
 
-# 5. Class Imbalance and Sampling
+## 5. Class Imbalance and Sampling
 
 The benchmark systematically evaluates three sampling conditions across both datasets ($2 \times 3 = 6$ experiments):
 
@@ -205,19 +270,19 @@ The benchmark systematically evaluates three sampling conditions across both dat
    Condition 1: Original            Condition 2: SMOTE               Condition 3: KDE
    No resampling applied.           imblearn SMOTE(k=1).             1D Gaussian KDE per feature.
    Natural class distribution       All minority classes expanded    All minority classes expanded
-   preserved as-is.                 to match majority class (N=228). to match majority class (N=228).
+   preserved as-is.                 to the fold majority count.     to the fold majority count.
 ```
 
 ### 1. Original (No Oversampling)
 - **Experiments:** Experiment 1 (Threshold 5) and Experiment 4 (Threshold 10).
 - **Implementation:** `X_tr` and `y_tr` are passed directly to the model training step without modification.
-- **Class Characteristics:** Retains the raw empirical distribution (majority class $N=228$; minority classes $N=5$ or $N=10$).
+- **Class Characteristics:** Retains the empirical distribution of the training fold.
 
 ### 2. SMOTE (Synthetic Minority Over-sampling Technique)
 - **Experiments:** Experiment 2 (Threshold 5) and Experiment 5 (Threshold 10).
 - **Implementation:** `imblearn.over_sampling.SMOTE` with fixed seed `random_state=42`.
 - **Timing Relative to CV:** Executed **strictly within each cross-validation training fold** (`X_tr, y_tr`). Validation folds (`X_val, y_val`) are never oversampled.
-- **Classes Affected:** All minority classes ($N_c < N_{max}$) are oversampled up to the majority class count ($N_{max} = 228$).
+- **Classes Affected:** SMOTE raises each minority class to the majority class count in the training fold.
 - **Neighborhood Size Logic:**
   ```python
   min_samples = np.bincount(y_tr).min()
@@ -249,7 +314,7 @@ The benchmark systematically evaluates three sampling conditions across both dat
 
 ---
 
-# 6. Naive Bayes Model
+## 6. Naive Bayes Model
 
 ### Algorithms and Classes
 1. **Gaussian Naive Bayes:** `sklearn.naive_bayes.GaussianNB`
@@ -286,7 +351,7 @@ Across all 6 experiments, exactly 15 candidate parameterizations (7 GaussianNB +
 
 ---
 
-# 7. Complete Pipeline
+## 7. Complete Pipeline
 
 ### End-to-End Pipeline Schematic
 
@@ -353,7 +418,7 @@ Assemble Cross-Experiment Summary Table (Cell 8)
 ### Detailed Textual Pipeline Description
 
 1. **Data Ingestion:** The designated dataset (`merged_min5.csv` or `merged_min10.csv`) is read from disk.
-2. **Feature Extraction:** Raw DNA sequences are vectorized into a $256$-dimensional feature matrix $X \in \mathbb{R}^{N \times 256}$ by sliding a 4-base window across each sequence and dividing canonical 4-mer counts by the total valid window count. Non-canonical bases are excluded from canonical counts.
+2. **Feature Extraction:** Raw DNA sequences are vectorized into a $256$-dimensional feature matrix $X \in \mathbb{R}^{N \times 256}$ by sliding a 4-base window across each sequence and dividing canonical 4-mer counts by the total sliding-window count, including ambiguous windows. Non-canonical bases are excluded from canonical counts.
 3. **Target Vectorization:** Taxonomic species names are converted to integer targets $y \in [0, C-1]$ using `LabelEncoder`.
 4. **Cross-Validation Setup:** A 5-fold `StratifiedKFold` object is initialized with seed 42.
 5. **Candidate Parameter Generation:** A list of 15 candidate model-parameter tuples is compiled.
@@ -372,7 +437,7 @@ Assemble Cross-Experiment Summary Table (Cell 8)
 
 ---
 
-# 8. Evaluation Methodology
+## 8. Evaluation Methodology
 
 ### Metrics Evaluated in the Notebook
 The notebook calculates exactly seven performance metrics per validation fold via `compute_metrics`:
@@ -395,15 +460,14 @@ The notebook calculates exactly seven performance metrics per validation fold vi
 ### Evaluation Artifacts Analysis
 - **Fold-Level Evaluation:** Computed internally per fold, but individual fold scores are **not saved or exported**.
 - **Aggregate Evaluation:** Arithmetic mean across the 5 folds (`np.nanmean`) is logged and exported.
-- **Confidence Intervals & Standard Deviations:** **Not computed or reported.** The notebook outputs only mean scores.
-- **Confusion Matrices:** **Not generated.**
-- **ROC / Precision-Recall Curves:** **Not generated.**
+- **Historical Statistical Reporting:** The tuning cells export fold means. The current benchmark reports fold scores and standard deviations in the separate CV exports above.
+- **Figures:** Confusion matrices, ROC curves, and precision–recall curves appear in the appended 80/20 benchmark.
 - **Probability Calibration Analysis:** **Not performed.**
 - **Post-Hoc Threshold Optimization:** **Not performed.**
 
 ---
 
-# 9. Results Generated by the Notebook
+## 9. Results Generated by the Notebook
 
 The following tables document the exact, complete numerical results recorded in the execution streams of `nb_benchmark.ipynb`.
 
@@ -460,7 +524,7 @@ The following tables document the exact, complete numerical results recorded in 
 
 ---
 
-# 10. Reproducibility
+## 10. Reproducibility
 
 ### Exact Environment and Libraries
 - **Python Version:** 3.13.5
@@ -488,7 +552,7 @@ The following tables document the exact, complete numerical results recorded in 
 
 ---
 
-# 11. Methodological Considerations
+## 11. Methodological Considerations
 
 ### A. Confirmed Implementation Details
 1. **Oversampling Confined to Training Folds:** Both SMOTE and KDE oversampling are executed exclusively on $(X_{tr}, y_{tr})$ inside the cross-validation fold loop. Validation folds are strictly preserved in their natural, un-augmented state.
@@ -517,21 +581,21 @@ The following tables document the exact, complete numerical results recorded in 
 
 ---
 
-# 12. Paper-Relevant Methodology Summary
+## 12. Paper-Relevant Methodology Summary
 
 *The following synthesis provides a concise, formal description of the Naive Bayes benchmark suitable for direct adaptation into the Methods section of a scientific manuscript.*
 
-> ### Classical Benchmark: Naive Bayes Sequence Classification
+> ### Historical full-dataset Naive Bayes tuning
 > 
 > To establish a generative probabilistic baseline for diatom taxonomic classification, we evaluated Gaussian Naive Bayes (`GaussianNB`) and Multinomial Naive Bayes (`MultinomialNB`) classifiers across two class-frequency filtering thresholds: species with at least 5 sequence occurrences ($N = 3,665$, $C = 279$) and species with at least 10 occurrences ($N = 2,482$, $C = 97$). Raw genomic DNA sequences were vectorized into fixed 256-dimensional numerical representations by computing the relative frequencies of all canonical tetranucleotides ($k=4$) over the alphabet $\{A, T, G, C\}$ using a sliding window of step size 1; non-canonical IUPAC characters were excluded from canonical frequency tallies.
 > 
-> Model evaluation and hyperparameter selection were conducted using a 5-fold Stratified Cross-Validation protocol (`random_state=42`). To mitigate severe class imbalance (up to $45.6:1$), three distinct sampling treatments were evaluated: (1) an unadjusted original baseline, (2) Synthetic Minority Over-sampling Technique (SMOTE), and (3) feature-wise 1D Gaussian Kernel Density Estimation (KDE) oversampling. In all resampled conditions, synthetic generation was applied strictly to the training folds, equalizing minority class abundances to the majority class ($N_{max} = 228$) while preserving validation folds in their authentic empirical distributions. For `MultinomialNB`, feature matrices were scaled within each training fold via min-max normalization, whereas `GaussianNB` was trained directly on raw relative frequencies.
+> Model evaluation and hyperparameter selection were conducted using a 5-fold Stratified Cross-Validation protocol (`random_state=42`). To mitigate severe class imbalance (up to $45.6:1$), three distinct sampling treatments were evaluated: (1) an unadjusted original baseline, (2) Synthetic Minority Over-sampling Technique (SMOTE), and (3) feature-wise 1D Gaussian Kernel Density Estimation (KDE) oversampling. In all resampled conditions, synthetic generation was applied strictly to the training folds, equalizing minority class abundances to the majority count in each training fold while preserving validation folds in their authentic empirical distributions. For `MultinomialNB`, feature matrices were scaled within each training fold via min-max normalization, whereas `GaussianNB` was trained directly on raw relative frequencies.
 > 
 > Hyperparameters were optimized via exhaustive grid search across cross-validation splits, evaluating variance smoothing for `GaussianNB` ($\text{var\_smoothing} \in [10^{-9}, 10^{-3}]$) and additive Laplace/Lidstone smoothing for `MultinomialNB` ($\alpha \in [10^{-3}, 10.0]$). Optimal configurations were selected based on unweighted Macro F1-score. Comprehensive classification performance was quantified across validation folds using Accuracy, Macro Precision, Macro Recall, Macro F1, Balanced Accuracy, Matthews Correlation Coefficient (MCC), and One-vs-Rest Macro ROC AUC.
 
 ---
 
-# 13. Reproducible Pipeline Specification
+## 13. Reproducible Pipeline Specification
 
 ```yaml
 Pipeline_Specification:
@@ -571,14 +635,14 @@ Pipeline_Specification:
       Implementation: "imblearn.over_sampling.SMOTE"
       Placement: "Strictly inside training folds"
       k_neighbors: 1 (formula: max(1, min(1, min_samples - 1)))
-      Target_Size: "Equalized to majority class (N=228)"
+      Target_Size: "Equalized to the training-fold majority count"
       Random_State: 42
     - Condition: "KDE"
       Implementation: "Custom 1D scipy.stats.gaussian_kde per feature"
       Placement: "Strictly inside training folds"
       Bandwidth: "scott"
       Clipping: [0.0, 1.0]
-      Target_Size: "Equalized to majority class (N=228)"
+      Target_Size: "Equalized to the training-fold majority count"
       Random_State: 42
   Preprocessing_Scaling:
     GaussianNB: "None (raw relative frequencies)"

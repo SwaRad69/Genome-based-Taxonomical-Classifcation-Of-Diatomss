@@ -8,7 +8,7 @@
 
 # Common Benchmark Protocol
 
-The following ten components represent the overarching classical machine-learning benchmark methodology that should be described once in the general Methods section of the paper.
+The following ten components describe the original full-dataset cross-validation workflow covered by the Naive Bayes and XGBoost cross-audit. The current Naive Bayes evaluation reuses its historical winners and follows the Random Forest 80/20 row split and capped sampling. Its CV is restricted to the training partition. Historical selection used the full datasets, including the current test rows. [Current Naive Bayes methods and results](Naive_Bayes/NAIVE_BAYES_BENCHMARK_METHODS.md#current-8020-held-out-benchmark)
 
 ```
                           ┌─────────────────────────────────────────────────────────┐
@@ -146,7 +146,7 @@ The following ten components represent the overarching classical machine-learnin
   1. **Accuracy:** Overall sample classification accuracy (`accuracy_score`).
   2. **Macro Precision:** Unweighted arithmetic mean of per-class precision (`precision_score(..., average='macro', zero_division=0)`).
   3. **Macro Recall:** Unweighted arithmetic mean of per-class sensitivity (`recall_score(..., average='macro', zero_division=0)`).
-  4. **Macro F1-Score:** Unweighted harmonic mean of macro precision and recall (`f1_score(..., average='macro', zero_division=0)`).
+  4. **Macro F1-Score:** Unweighted mean of the per-species F1 scores (`f1_score(..., average='macro', zero_division=0)`).
   5. **Balanced Accuracy:** Arithmetic mean of recall across all classes (`balanced_accuracy_score`).
   6. **Matthews Correlation Coefficient (MCC):** Multiclass Pearson correlation across true and predicted indicator matrices (`matthews_corrcoef`).
   7. **ROC-AUC:** Macro-averaged One-vs-Rest ROC-AUC (`roc_auc_score(..., multi_class='ovr', average='macro')`).
@@ -176,6 +176,8 @@ The following sections isolate the architectural and implementation details uniq
 ---
 
 ## Naive Bayes
+
+The details below describe the original tuning workflow. The appended 80/20 benchmark uses adaptive SMOTE or PCA-based multivariate KDE with a target of 30 and exports separate test and training CV results, fold metrics, predictions, and figures. [Current Naive Bayes documentation](Naive_Bayes/NAIVE_BAYES_BENCHMARK_METHODS.md#current-8020-held-out-benchmark)
 
 ### 1. Model Implementations & Assumptions
 * **Evaluated Algorithms:** `sklearn.naive_bayes.GaussianNB` and `sklearn.naive_bayes.MultinomialNB`.
@@ -275,12 +277,12 @@ Before drafting the final research paper, every additional classical machine-lea
 - [ ] Are distance-sensitive models (SVM, KNN, Logistic Regression) properly scaled?
 
 ### 4. SMOTE Parameterization & Neighborhood Topology
-- [ ] Is $k_{\text{neighbors}}$ hardcoded to $1$ (like Naive Bayes), adaptive up to $5$ (like XGBoost), or default $k=5$?
+- [ ] Is $k_{\text{neighbors}}$ hardcoded to $1$ (as in historical Naive Bayes tuning), adaptive up to $5$ (like XGBoost), or default $k=5$?
 - [ ] How are singleton classes ($N_c < 2$) handled? Are they bypassed or do they cause crashes?
 
 ### 5. KDE Over-sampling Architecture
 - [ ] Which KDE implementation is used?
-  - 1D independent feature-wise KDE without PCA (Naive Bayes style).
+  - 1D independent feature-wise KDE without PCA (historical Naive Bayes tuning).
   - PCA-projected multivariate KDE with simplex row re-normalization (XGBoost style).
   - Another library or custom function.
 - [ ] Are synthetic feature values constrained to sum to 1.0?

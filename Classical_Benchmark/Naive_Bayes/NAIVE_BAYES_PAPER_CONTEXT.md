@@ -1,13 +1,50 @@
 # Naive Bayes Classical Benchmark — Research Paper Context Document
 
 > **Document Purpose:** Durable methodological and empirical reference to support the writing of the **Methods**, **Results**, and **Discussion** sections of a research paper on genomic diatom taxonomical classification.  
-> **Source Artifact:** `Classical_Benchmark/Naive_Bayes/nb_benchmark.ipynb`  
-> **Referenced Technical Audits:** `Classical_Benchmark/Naive_Bayes/NAIVE_BAYES_BENCHMARK_METHODS.md`  
+> **Sources:** [Naive Bayes notebook](nb_benchmark.ipynb) and [benchmark methods](NAIVE_BAYES_BENCHMARK_METHODS.md)
+>
 > **Strict Factuality Principle:** Contains only details directly confirmed by notebook code, execution logs, and outputs. Confirmed facts and scientific interpretations are strictly segregated.
 
 ---
 
-# A. Study Context
+# Current 80/20 evaluation for the manuscript
+
+## Methods
+
+The benchmark classifies diatom species from 256 tetranucleotide frequencies. Frequencies divide canonical 4-mer counts by all sliding windows, including windows with ambiguous bases. The two input datasets contain 3,665 sequences from 279 species (Min5) and 2,482 sequences from 97 species (Min10). One species-stratified 80/20 split per dataset at seed 42 produced 2,932 training and 733 test sequences for Min5 and 1,985 training and 497 test sequences for Min10. Each split matches the Random Forest indices in the original CSV row order and is shared by Original, SMOTE, and KDE.
+
+The 80% training partition was also evaluated using shuffled stratified CV with four folds for Min5 and five for Min10. Original preserved class counts. SMOTE used up to five neighbors, adapting to the smallest eligible class, and KDE used class-specific PCA and multivariate Gaussian KDE with Silverman bandwidth. Both samplers targeted up to 30 samples per minority class. KDE synthetic frequencies were clipped at zero and normalized row-wise after inverse PCA. Resampling and `MinMaxScaler` fitting took place on the relevant training partition. Only `MultinomialNB` used the scaler. Each final model was fitted on its full training partition and evaluated on the original 20% test split.
+
+Min5 used `MultinomialNB` with `alpha=0.01` for Original and `alpha=0.1` for SMOTE and KDE. Min10 used `GaussianNB(var_smoothing=0.001)` in all three conditions. The configurations were previously selected by mean Macro F1 in five-fold CV across the full datasets. [Reused hyperparameters](nb_heldout_results/nb_reused_hyperparameters.csv)
+
+## Results
+
+| Threshold | Sampling | Held-out accuracy | Held-out Macro F1 | Training CV Macro F1, mean ± SD |
+|---|---|---:|---:|---:|
+| 5 | Original | 0.8704 | 0.8000 | 0.7936 ± 0.0057 |
+| 5 | SMOTE | 0.8704 | 0.8064 | 0.7979 ± 0.0014 |
+| 5 | KDE | 0.8827 | **0.8239** | 0.8019 ± 0.0057 |
+| 10 | Original | 0.8934 | 0.8763 | 0.8705 ± 0.0152 |
+| 10 | SMOTE | 0.8934 | 0.8754 | 0.8526 ± 0.0121 |
+| 10 | KDE | 0.8974 | **0.8789** | 0.8690 ± 0.0102 |
+
+KDE had the highest observed held-out Macro F1 at both thresholds. Its gain over Original was 2.40 percentage points at Min5 and 0.26 percentage points at Min10, calculated before rounding. Min10 Original had the highest mean training CV Macro F1 for that threshold. CV standard deviations describe variation across validation folds. The test and CV files record accuracy, macro precision, macro recall, macro F1, MCC, balanced accuracy, and macro one-vs-rest ROC-AUC separately. [Held-out scores](nb_heldout_results/nb_final_heldout_results.csv) · [Training CV scores](nb_heldout_results/nb_cv_results.csv)
+
+The notebook provides 300 DPI exports for all six confusion matrices, multiclass ROC and precision–recall curves, metric comparisons, training runtime, and training class distributions. The separate CV figure reports Macro F1 with fold standard deviations. [Figures](nb_heldout_results/plots/)
+
+## Limitations and cross-model comparison
+
+The 20% test rows were excluded from the new fitting, scaling, and oversampling. Historical hyperparameter selection used the full datasets, including those test rows, so the new test estimates are not independent of model selection. Historical oversampling balanced to the training-fold majority and used 1-neighbor SMOTE or feature-wise Scott-bandwidth KDE. The current Random Forest sampling protocol caps oversampling at 30 and uses adaptive SMOTE or multivariate PCA-based KDE. The fixed configurations therefore carry over from a different sampling protocol.
+
+The held-out Naive Bayes and Random Forest scores share test rows and metric definitions. Their feature normalization and hyperparameter selection procedures differ. The new Naive Bayes run evaluates only the historically chosen model family for each condition, so the head-to-head family comparisons below come from the original tuning runs. Threshold comparisons span different species sets.
+
+---
+
+# Historical full-dataset tuning and research context
+
+Sections A–N document the archived tuning workflow and its results. Use the current 80/20 results above when reporting the held-out benchmark.
+
+## A. Study Context
 
 Within the broader classical machine-learning benchmark for diatom taxonomic classification, the Naive Bayes experiment serves as the **foundational, generative probabilistic baseline**:
 - It evaluates whether simple conditional independence assumptions ($P(X \mid Y) = \prod_{j=1}^D P(X_j \mid Y)$) can achieve competitive taxonomic classification accuracy on high-dimensional genomic sequence representations ($4^4 = 256$ tetranucleotides) without the complex non-linear interaction modeling of decision tree ensembles (e.g., XGBoost, Random Forest).
@@ -19,7 +56,7 @@ Within the broader classical machine-learning benchmark for diatom taxonomic cla
 
 ---
 
-# B. Research Questions Supported by This Experiment
+## B. Research Questions Supported by This Experiment
 
 The Naive Bayes benchmark directly evaluates four empirical research questions:
 
@@ -30,7 +67,7 @@ The Naive Bayes benchmark directly evaluates four empirical research questions:
 
 ---
 
-# C. Dataset Context
+## C. Dataset Context
 
 ### Dataset Identity and Dimensions
 The experiment evaluates two tabular datasets loaded directly from CSV files:
@@ -47,12 +84,12 @@ The experiment evaluates two tabular datasets loaded directly from CSV files:
 | **Mean Sequences per Class** | $\approx 13.14$ sequences | $\approx 25.59$ sequences |
 
 ### Upstream Provenance (from Repository Context)
-- In the repository context ([`data_extraction/genbank_bold_french/README.md`](file:///c:/Users/SwaRa/OneDrive/Desktop/diatoms/Genome-based-Taxonomical-Classifcation-Of-Diatomss/data_extraction/genbank_bold_french/README.md)), these datasets represent a curated three-database merge uniting **NCBI GenBank**, **BOLD Systems**, and the **French Diat.barcode** repository of diatom barcode marker sequences (primarily *rbcL* and *SSU* / 18S markers).
+- These datasets represent a curated merge of **NCBI GenBank**, **BOLD Systems**, and the **French Diat.barcode** repository of diatom barcode marker sequences, primarily *rbcL* and *SSU* / 18S. [Upstream dataset documentation](../../data_extraction/genbank_bold_french/README.md)
 - The notebook itself performs no row filtering; the filtering thresholds ($\ge 5$ and $\ge 10$ occurrences) were enforced upstream during dataset construction.
 
 ---
 
-# D. Feature Context
+## D. Feature Context
 
 ### Feature Construction
 - **Representation:** Canonical tetranucleotide ($k=4$) relative frequency encoding.
@@ -74,9 +111,9 @@ The experiment evaluates two tabular datasets loaded directly from CSV files:
 
 ---
 
-# E. Experimental Method
+## E. Experimental Method
 
-The experimental method follows a strict, leak-free protocol:
+Historical tuning used the following five-fold protocol.
 
 ```
 Full Dataset (N samples, 256 features, C classes)
@@ -127,14 +164,14 @@ Log Best Config per Model & Overall Best by F1 (Macro)
 ```
 
 ### Critical Implementation Details
-- **No Holdout Test Partition:** The notebook uses the full dataset inside 5-fold cross-validation. There is no independent held-out test split.
+- **Historical Evaluation:** The full dataset entered five-fold cross-validation during candidate selection.
 - **Exhaustive Grid Evaluation:** Every candidate configuration is trained and evaluated across all 5 folds.
 - **Selection Metric:** The optimal hyperparameter per model family and the overall winning model are selected strictly by highest 5-fold mean **Macro F1-Score (`f1_macro`)**.
 - **Probability Alignment:** To ensure valid One-vs-Rest ROC AUC calculation even when some classes might be missing in a given fold, local classifier probabilities (`clf.classes_`) are mapped into a full $(N_{val}, C)$ probability array.
 
 ---
 
-# F. Naive Bayes Method
+## F. Naive Bayes Method
 
 ### 1. Gaussian Naive Bayes (`GaussianNB`)
 - **Scikit-Learn Class:** `sklearn.naive_bayes.GaussianNB`
@@ -156,36 +193,20 @@ Log Best Config per Model & Overall Best by F1 (Macro)
 
 ---
 
-# G. Benchmark Comparability
+## G. Historical Benchmark Comparability
 
-To facilitate direct cross-model synthesis in the research paper (e.g., Naive Bayes vs. XGBoost vs. Random Forest), methodological elements are explicitly classified:
-
-### Shared Benchmark Methodology (Directly Comparable)
-- **Identical Datasets:** Both benchmarks use exact copies of `merged_min5.csv` (3,665 samples, 279 classes) and `merged_min10.csv` (2,482 samples, 97 classes).
-- **Identical Feature Representation:** Both use 256-dimensional canonical tetranucleotide relative frequencies ($k=4$, $\{A, T, G, C\}$, step=1, divided by sequence window length).
-- **Identical Factorial Design:** Both evaluate the $2 \times 3$ matrix (Threshold 5 vs. 10 $\times$ Original, SMOTE, KDE).
-- **Identical CV Scheme:** 5-fold Stratified K-Fold with fixed random seed `random_state = 42`.
-- **Identical Leak-Free Sampling Placement:** Oversampling is strictly confined to training folds; validation folds retain natural class proportions.
-- **Identical Metric Suite:** Both evaluate Accuracy, Macro Precision, Macro Recall, Macro F1, Balanced Accuracy, MCC, and One-vs-Rest Macro ROC AUC.
-
-### Naive Bayes-Specific Methodology (Not Shared with XGBoost)
-- **Tuning Protocol:** Naive Bayes uses **exhaustive grid search** across 15 candidates directly evaluated on all 5 folds. XGBoost used **Successive Halving (`HalvingRandomSearchCV`)** over 50 candidates with subsampled resources.
-- **Early Stopping:** Naive Bayes fits for one closed-form step without early stopping. XGBoost carved an additional 10% validation sub-split from training folds to monitor early stopping (`patience = 20`).
-- **SMOTE Neighborhood:** Naive Bayes hardcoded $k=1$ nearest neighbor via formula `max(1, min(1, min_samples - 1))`. XGBoost adaptively allowed up to $k=5$.
-- **KDE Architecture:** Naive Bayes fits 256 independent 1D Gaussian KDEs directly on feature columns without PCA. XGBoost performed PCA dimensionality reduction to $\le 50$ components, fitted multivariate KDE, and re-normalized synthetic rows to sum to 1.
-- **Feature Scaling:** Naive Bayes applied `MinMaxScaler` column-wise to `MultinomialNB`. XGBoost used raw unscaled frequencies.
-- **Interpretability:** Naive Bayes generates no SHAP values, feature importance tables, or confusion matrices.
+Historical Naive Bayes and XGBoost experiments covered the same two dataset thresholds, three sampling conditions, and seven metrics. Both used 256-dimensional tetranucleotide representations and confined sampling to training folds. Naive Bayes used an exhaustive 15-candidate search, 1-neighbor SMOTE, feature-wise KDE, and MinMax scaling for `MultinomialNB`. The current Random Forest comparison is described in the limitations above.
 
 ---
 
-# H. Evaluation Framework
+## H. Evaluation Framework
 
 ### Metrics Evaluated
 Exactly seven metrics are calculated per validation fold:
 1. **Accuracy:** Overall sample classification accuracy (`accuracy_score`).
 2. **Precision (Macro):** Unweighted average class precision (`precision_score(..., average='macro', zero_division=0)`).
 3. **Recall (Macro):** Unweighted average class sensitivity (`recall_score(..., average='macro', zero_division=0)`).
-4. **F1-Score (Macro):** Unweighted harmonic mean of macro precision and recall (`f1_score(..., average='macro', zero_division=0)`).
+4. **F1-Score (Macro):** Unweighted average of per-species F1 scores (`f1_score(..., average='macro', zero_division=0)`).
 5. **Balanced Accuracy:** Average class recall (`balanced_accuracy_score`).
 6. **Matthews Correlation Coefficient (MCC):** Multiclass correlation coefficient (`matthews_corrcoef`).
 7. **ROC AUC:** Macro-averaged One-vs-Rest ROC AUC (`roc_auc_score(..., multi_class='ovr', average='macro', labels=classes)`).
@@ -196,9 +217,9 @@ Exactly seven metrics are calculated per validation fold:
 
 ---
 
-# I. Results Context
+## I. Results Context
 
-The exact results from the notebook execution streams to be extracted for the paper are documented below:
+The original notebook execution streams report the following full-dataset tuning results.
 
 ### 1. Overall Best Model per Experiment
 | Exp ID | Condition | Winning Model | Optimal Parameter | F1 (Macro) | Accuracy | Balanced Accuracy | MCC | ROC AUC |
@@ -229,10 +250,10 @@ The exact results from the notebook execution streams to be extracted for the pa
 
 ---
 
-# J. Figures and Tables Generated
+## J. Figures and Tables Generated
 
 ### Graphical Figures
-- **None.** The notebook generates no graphical plots, ROC curves, PR curves, or confusion matrix heatmaps.
+- The original tuning cells recorded scalar scores. The appended 80/20 section supplies the figures listed above.
 
 ### Tables and Files Generated
 1. **Experiment 1 Tuning Results:** `tuning_results_exp1_t5_original.csv` (15 candidate rows $\times$ 13 columns).
@@ -245,17 +266,17 @@ The exact results from the notebook execution streams to be extracted for the pa
 
 ---
 
-# K. Reproducibility Checklist
+## K. Reproducibility Checklist
 
 To reproduce the experiment identically, the following parameters and configurations must be preserved:
 
 - [ ] **Python Version:** 3.13.5
 - [ ] **Dependencies:** `scikit-learn`, `imblearn` (`imbalanced-learn`), `scipy`, `numpy`, `pandas`
 - [ ] **Global Random State:** `RANDOM_STATE = 42`
-- [ ] **Feature Definition:** Tetranucleotides ($k=4$), alphabet $\{A, T, G, C\}$, step size 1, relative frequency normalized by valid sliding windows ($L - 4 + 1$).
+- [ ] **Feature Definition:** Tetranucleotides ($k=4$), alphabet $\{A, T, G, C\}$, step size 1, relative frequency normalized by all sliding windows ($L - 4 + 1$).
 - [ ] **Dataset Dimensions:**
-  - `merged_min5.csv`: Exactly 3,665 rows $\times$ 2 columns (`'Sequence'`, `'Species'`), 279 unique classes.
-  - `merged_min10.csv`: Exactly 2,482 rows $\times$ 2 columns (`'Sequence'`, `'Species'`), 97 unique classes.
+  - `merged_min5.csv`: 3,665 rows with `Sequence` and `Species` fields, 279 unique classes.
+  - `merged_min10.csv`: 2,482 rows with `Sequence` and `Species` fields, 97 unique classes.
 - [ ] **Cross-Validation:** `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)`
 - [ ] **SMOTE Configuration:** `SMOTE(k_neighbors=1, random_state=42)` (derived via `max(1, min(1, min_samples - 1))`).
 - [ ] **KDE Configuration:** 1D `scipy.stats.gaussian_kde(bw_method='scott')` fitted independently per feature, resampled with seed `RandomState(42)`, clipped to $[0.0, 1.0]$.
@@ -267,9 +288,9 @@ To reproduce the experiment identically, the following parameters and configurat
 
 ---
 
-# L. Important Caveats
+## L. Important Caveats
 
-1. **Hyperparameter Selection Optimism:** Hyperparameters were tuned on the validation folds of the same 5-fold CV used to report final performance. Without a nested CV or an independent test set, reported metrics exhibit mild optimistic selection bias.
+1. **Hyperparameter Selection Optimism:** Hyperparameters were tuned on the validation folds of the same 5-fold CV used to report final performance. This reuse of the validation folds can make the historical scores optimistic.
 2. **MinMaxScaler on MultinomialNB:** Rescaling relative frequencies column-wise with `MinMaxScaler` alters feature proportions across sequences, violating formal multinomial event trial assumptions. However, this empirical modification was necessary to achieve high classification accuracy.
 3. **Hardcoded SMOTE Neighborhood ($k=1$):** SMOTE was constrained to 1-nearest-neighbor interpolation across all folds, generating synthetic samples along linear chords between pairs of points.
 4. **Independent 1D KDE Sampling:** KDE oversampling treated all 256 tetranucleotide features as independent marginals, ignoring the intrinsic physical covariance of overlapping $k$-mers.
@@ -278,12 +299,12 @@ To reproduce the experiment identically, the following parameters and configurat
 
 ---
 
-# M. Facts vs. Interpretation
+## M. Facts vs. Interpretation
 
-## Confirmed Facts from Notebook
+### Confirmed Facts from Notebook
 - The notebook evaluates exactly two datasets: `merged_min5.csv` ($N=3665$, $C=279$) and `merged_min10.csv` ($N=2482$, $C=97$).
 - Features are strictly 256 canonical tetranucleotide relative frequencies. Non-canonical IUPAC bases produce no matches.
-- Cross-validation is 5-fold Stratified K-Fold with seed 42. No holdout test set is used.
+- The historical search used full-dataset five-fold stratified CV with seed 42.
 - Oversampling is strictly performed inside training folds. Validation folds are never resampled.
 - SMOTE uses $k=1$ nearest neighbor in all folds.
 - KDE samples each of the 256 features independently as a 1D Gaussian KDE.
@@ -294,7 +315,7 @@ To reproduce the experiment identically, the following parameters and configurat
 - In all 6 experiments, `GaussianNB` peaks at the upper boundary `var_smoothing = 0.001`.
 - Cell 8 threw a runtime `NameError` due to out-of-order cell execution.
 
-## Scientific Interpretation
+### Scientific Interpretation
 - **Why MultinomialNB excels at Threshold 5:** With 279 classes and extreme sparsity (many classes having only 4 training samples), estimating continuous class-conditional means and variances in `GaussianNB` is statistically noisy and unstable. `MultinomialNB`, with additive smoothing and Min-Max scaling, behaves as a regularized linear classifier in log-space, preventing variance collapse on micro-classes.
 - **Why GaussianNB excels at Threshold 10:** With fewer classes ($C=97$) and larger class sizes ($\ge 10$ samples), Gaussian class-conditional parameter estimation stabilizes. Large variance smoothing (`var_smoothing = 0.001`) acts as heavy Gaussian regularizing noise, preventing overconfident false predictions and improving minority-class recall.
 - **Why Oversampling benefits Threshold 5 more than Threshold 10:** Under Threshold 5, severe class starvation ($N=5$) degrades decision boundaries. Expanding minority representations helps delineate boundaries. Under Threshold 10, class representations are sufficiently dense that synthetic points (especially from 1-NN SMOTE) introduce noise and boundary distortion.
@@ -302,7 +323,7 @@ To reproduce the experiment identically, the following parameters and configurat
 
 ---
 
-# N. Paper Writing Notes
+## N. Paper Writing Notes for Historical Tuning
 
 ### Practical Guidance for the Methods Section
 - **Feature Extraction:** Accurately describe tetranucleotide relative frequency calculation. Note that degenerate IUPAC bases are omitted from canonical tallies.
@@ -320,4 +341,4 @@ To reproduce the experiment identically, the following parameters and configurat
 ### Practical Guidance for the Discussion Section
 - **Baseline Context:** Contrast Naive Bayes performance against tree ensembles (e.g., XGBoost achieved ~0.83–0.84 Macro F1 on T5 and ~0.91–0.93 on T10). Point out that `MultinomialNB` achieves ~0.827 F1 on T5, capturing the vast majority of tree ensemble performance at a fraction of computational cost.
 - **Feature Independence vs. Biological Sequence Coherence:** Discuss how Naive Bayes performs surprisingly well despite violating biological $k$-mer correlation assumptions.
-- **Methodological Limitations:** Transparently acknowledge the absence of an independent holdout test set (hyperparameter selection on CV validation folds) and the boundary saturation of `var_smoothing` at $10^{-3}$.
+- **Methodological Limitations:** The historical CV scores reuse the folds used for selection. `var_smoothing` peaked at the upper boundary of the searched grid.
