@@ -1,0 +1,3 @@
+Threshold,Embedding_Extraction_Runtime_seconds,Current_Embedding_Extraction_Runtime_seconds,Embedding_Peak_Allocated_MiB,Cached_Blocks,Tokenization_Runtime_seconds
+5,27.641625399992336,0.0,685.11083984375,15,0.9924350999972376
+10,18.566085700003896,0.0,685.58642578125,10,0.6682007999988855

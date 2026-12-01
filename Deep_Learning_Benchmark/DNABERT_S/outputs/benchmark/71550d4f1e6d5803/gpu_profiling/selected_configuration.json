@@ -1,0 +1,1 @@
+{"Batch_Comparison_atol":0.003,"Batch_Comparison_rtol":0.005,"GPU_Telemetry_Error":null,"Memory_Limit_MiB":6959.375,"Profiling_Run":"20261201T175012628671Z","Reason":"Highest mean throughput among complete, consistent configurations within the peak VRAM limit.","Selected_Batch_Size":4,"Stable_Batch_Sizes":[1,2,4],"Sweep_Status":"complete_with_exclusions"}

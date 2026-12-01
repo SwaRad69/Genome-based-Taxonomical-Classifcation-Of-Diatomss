@@ -1,0 +1,19 @@
+Statistic,Raw_Bases,Content_Tokens,Unchunked_Tokens_With_Specials,Windows,Population
+count,128.0,128.0,128.0,128.0,Profiling subset
+mean,1231.3671875,250.984375,252.984375,1.0,Profiling subset
+std,297.0733855382827,60.46147786085046,60.46147786085046,0.0,Profiling subset
+min,441.0,90.0,92.0,1.0,Profiling subset
+50%,1347.5,275.0,277.0,1.0,Profiling subset
+90%,1473.0,300.3,302.3,1.0,Profiling subset
+95%,1480.1499999999999,303.0,305.0,1.0,Profiling subset
+99%,1496.73,306.0,308.0,1.0,Profiling subset
+max,2168.0,440.0,442.0,1.0,Profiling subset
+count,2932.0,2932.0,2932.0,2932.0,Min5 training
+mean,1207.4467939972715,246.41609822646657,248.41609822646657,1.0,Min5 training
+std,292.75790386650476,59.776201406383265,59.776201406383265,0.0,Min5 training
+min,413.0,85.0,87.0,1.0,Min5 training
+50%,1345.0,274.0,276.0,1.0,Min5 training
+90%,1473.0,300.0,302.0,1.0,Min5 training
+95%,1476.4499999999998,303.0,305.0,1.0,Min5 training
+99%,1498.0,307.0,309.0,1.0,Min5 training
+max,2168.0,440.0,442.0,1.0,Min5 training
